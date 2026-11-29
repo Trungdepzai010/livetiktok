@@ -23,6 +23,18 @@ export const imgOf = (d, g = {}) => {
   }
   return '';
 };
+const pickUrl = x => {
+  if (!x) return '';
+  if (typeof x === 'string') return /^https?:/i.test(x) ? x.replace(/^http:/i, 'https:') : '';
+  const u = x.urlList || x.url_list || x.urls;
+  if (Array.isArray(u) && u[0]) return String(u[0]).replace(/^http:/i, 'https:');
+  return typeof x.url === 'string' ? x.url.replace(/^http:/i, 'https:') : '';
+};
+export const avOf = d => {
+  const u = (d?.user && typeof d.user === 'object') ? d.user : {};
+  for (const x of [u.profilePictureUrl, u.profilePicture, u.avatarThumb, u.avatarMedium, u.avatarLarger, u.avatar, u.avatarUrl, u.profile_picture_url, d?.profilePictureUrl, d?.userAvatar, d?.avatar]) { const r = pickUrl(x); if (r) return r }
+  return '';
+};
 export const userOf = d => {
   const u = d?.user ?? {};
   return u.nickname || u.uniqueId || u.unique_id || d?.nickname || d?.uniqueId || 'khách';
@@ -59,7 +71,7 @@ export const normChat = d => ({ type: 'chat', user: userOf(d), text: String(d?.c
 export function makeNormalizer() {
   const gift = makeGiftNorm();
   let lastTotal = 0;
-  return function normalize(m) {
+  const inner = function normalize(m) {
     const ev = String(m?.event ?? m?.type ?? m?.eventType ?? '').toLowerCase();
     const d = m?.data ?? m?.payload ?? m;
     if (ev.includes('gift')) return gift(d);
@@ -76,6 +88,7 @@ export function makeNormalizer() {
     if (ev.includes('chat') || ev.includes('comment')) return normChat(d);
     return undefined; // sự kiện không dùng
   };
+  return m => { const o = inner(m); if (o && typeof o === 'object') { const a = avOf(m?.data ?? m?.payload ?? m); if (a) o.avatar = a } return o };
 }
 
 /* ---------- 1 phòng = 1 kết nối tới nguồn, chia cho nhiều client ---------- */
