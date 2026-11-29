@@ -11,6 +11,7 @@
     "node": "22.x"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "node-edge-tts": "^1.2.8"
   }
 }
