@@ -6,6 +6,9 @@
 //   PORT          : cổng (Railway tự đặt)
 // Cần Node 22+ (dùng WebSocket có sẵn của Node để nối tới nguồn).
 import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 /* ---------- chuẩn hoá sự kiện (thuần, không cần thư viện ngoài) ---------- */
 export const num = (...v) => { for (const x of v) { const n = Number(x); if (Number.isFinite(n) && n > 0) return n } return 0 };
@@ -67,6 +70,7 @@ export function makeNormalizer() {
       if (total) lastTotal = total;
       return { type: 'like', user: userOf(d), count: Math.max(1, Math.min(count || 1, 1000)), total };
     }
+    if (ev.includes('member') || ev.includes('join')) return { type: 'member', user: userOf(d) };
     if (ev.includes('follow')) return normFollow(d);
     if (ev.includes('share')) return normShare(d);
     if (ev.includes('chat') || ev.includes('comment')) return normChat(d);
@@ -125,6 +129,44 @@ export class Room {
   close() { this.closed = true; clearTimeout(this.retryT); clearTimeout(this.idleT); try { this.up?.close() } catch {} this.up = null }
 }
 
+/* ---------- giọng đọc Microsoft (miễn phí, qua thư viện node-edge-tts) ---------- */
+export async function handleTTS(url, res, { token = '', gen = null, cache = new Map() } = {}) {
+  const cors = { 'access-control-allow-origin': '*' };
+  const q = k => url.searchParams.get(k) || '';
+  if (token && q('token') !== token) { res.writeHead(401, cors); return res.end('bad token') }
+  if (!gen) { res.writeHead(503, cors); return res.end('node-edge-tts chua cai') }
+  const text = q('text').trim().slice(0, 300);
+  if (!text) { res.writeHead(400, cors); return res.end('no text') }
+  const voice = /^[a-z]{2}-[A-Z]{2}-\w+Neural$/.test(q('voice')) ? q('voice') : 'vi-VN-HoaiMyNeural';
+  const rate = /^[+-]\d{1,3}%$/.test(q('rate')) ? q('rate') : 'default';
+  const key = `${voice}|${rate}|${text}`;
+  try {
+    let buf = cache.get(key);
+    if (!buf) {
+      const file = path.join(os.tmpdir(), `tts-${Date.now()}-${Math.random().toString(36).slice(2)}.mp3`);
+      try { await gen(text, voice, rate, file); buf = fs.readFileSync(file) } finally { try { fs.unlinkSync(file) } catch {} }
+      if (cache.size >= 150) cache.delete(cache.keys().next().value);
+      cache.set(key, buf);
+    }
+    res.writeHead(200, { ...cors, 'content-type': 'audio/mpeg', 'content-length': buf.length, 'cache-control': 'public, max-age=86400' });
+    res.end(buf);
+  } catch (e) {
+    console.error('tts', e?.message || e);
+    res.writeHead(502, cors); res.end('tts error');
+  }
+}
+async function makeEdgeGen() {
+  try {
+    const mod = await import('node-edge-tts');
+    const EdgeTTS = mod.EdgeTTS || mod.default?.EdgeTTS;
+    if (!EdgeTTS) throw new Error('no EdgeTTS export');
+    return async (text, voice, rate, file) => {
+      const t = new EdgeTTS({ voice, lang: voice.slice(0, 5), outputFormat: 'audio-24khz-48kbitrate-mono-mp3', rate, timeout: 15000 });
+      await t.ttsPromise(text, file);
+    };
+  } catch (e) { console.error('⚠ Không nạp được node-edge-tts:', e?.message || e); return null }
+}
+
 /* ---------- server ---------- */
 export function makeConfig(env = process.env) {
   const BASE = env.UPSTREAM_URL || 'wss://api.tik.tools';
@@ -142,7 +184,12 @@ async function start() {
   if (typeof globalThis.WebSocket !== 'function') console.error('⚠ Node quá cũ: cần Node 22+ (đặt "engines": {"node":"22.x"} trong package.json)');
   if (!process.env.UPSTREAM_KEY && !process.env.TIKTOOLS_API_KEY) console.warn('⚠ Chưa đặt UPSTREAM_KEY – sẽ thử chạy không có key.');
 
-  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('relay ok'); });
+  const ttsGen = await makeEdgeGen(), ttsCache = new Map();
+  const server = http.createServer((req, res) => {
+    let u; try { u = new URL(req.url, 'http://x') } catch { u = null }
+    if (u && u.pathname === '/tts') return handleTTS(u, res, { token: TOKEN, gen: ttsGen, cache: ttsCache });
+    res.writeHead(200, { 'content-type': 'text/plain' }); res.end('relay ok');
+  });
   const wss = new WebSocketServer({ server });
   const rooms = new Map();
 
