@@ -168,6 +168,20 @@ export async function handleTTS(url, res, { token = '', gen = null, cache = new 
     res.writeHead(502, cors); res.end('tts error');
   }
 }
+export async function handleGifts(url, res, { token = '', key = '', fetchFn = globalThis.fetch, cache = {} } = {}) {
+  const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+  if (token && url.searchParams.get('token') !== token) { res.writeHead(401, cors); return res.end('{"error":"bad token"}') }
+  if (!key) { res.writeHead(503, cors); return res.end('{"error":"server chua co UPSTREAM_KEY"}') }
+  try {
+    if (!cache.body || Date.now() - cache.t > 6 * 3600e3) {
+      const r = await fetchFn('https://api.tik.tools/webcast/gift_info', { headers: { 'x-api-key': key } });
+      const body = await r.text();
+      if (!r.ok) { res.writeHead(r.status, cors); return res.end(body.slice(0, 400) || '{"error":"upstream"}') }
+      cache.body = body; cache.t = Date.now();
+    }
+    res.writeHead(200, cors); res.end(cache.body);
+  } catch (e) { console.error('gifts', e?.message || e); res.writeHead(502, cors); res.end('{"error":"fetch failed"}') }
+}
 async function makeEdgeGen() {
   try {
     const mod = await import('node-edge-tts');
@@ -197,10 +211,11 @@ async function start() {
   if (typeof globalThis.WebSocket !== 'function') console.error('⚠ Node quá cũ: cần Node 22+ (đặt "engines": {"node":"22.x"} trong package.json)');
   if (!process.env.UPSTREAM_KEY && !process.env.TIKTOOLS_API_KEY) console.warn('⚠ Chưa đặt UPSTREAM_KEY – sẽ thử chạy không có key.');
 
-  const ttsGen = await makeEdgeGen(), ttsCache = new Map();
+  const ttsGen = await makeEdgeGen(), ttsCache = new Map(), giftCache = {};
   const server = http.createServer((req, res) => {
     let u; try { u = new URL(req.url, 'http://x') } catch { u = null }
     if (u && u.pathname === '/tts') return handleTTS(u, res, { token: TOKEN, gen: ttsGen, cache: ttsCache });
+    if (u && u.pathname === '/gifts') return handleGifts(u, res, { token: TOKEN, key: process.env.UPSTREAM_KEY || process.env.TIKTOOLS_API_KEY || '', cache: giftCache });
     res.writeHead(200, { 'content-type': 'text/plain' }); res.end('relay ok');
   });
   const wss = new WebSocketServer({ server });
