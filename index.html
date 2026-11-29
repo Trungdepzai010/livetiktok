@@ -64,6 +64,7 @@ button.p{background:#fe2c55;border-color:#fe2c55}
 @keyframes gbout{to{opacity:0;transform:translateY(-12px)}}
 #top{position:absolute;right:8px;bottom:calc(env(safe-area-inset-bottom) + 10px);width:44%;max-width:190px;background:rgba(10,12,30,.66);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:6px 9px;font-size:11px;line-height:1.5;pointer-events:none;display:none;z-index:3}
 #top b{display:block;color:#ffd23f;font-size:11px}
+#top b.l{color:#ff7aa8;margin-top:5px;padding-top:4px;border-top:1px solid rgba(255,255,255,.14)}
 #top div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #conn{pointer-events:auto;text-decoration:underline}
 .vs{width:100%;background:#1a1f36;color:#fff;border:1px solid #3a4270;border-radius:8px;padding:9px;font-size:14px;margin-top:6px}
@@ -142,6 +143,7 @@ button.p{background:#fe2c55;border-color:#fe2c55}
   <input id="vf" placeholder="Khi có follow" style="margin-top:6px">
   <input id="vs" placeholder="Khi có share" style="margin-top:6px">
   <div style="font-size:12px;opacity:.7;margin-top:4px">{ten} = tên người xem · {qua} = tên quà · {sl} = số lượng. Để trống = không đọc loại đó. Giọng tiếng Việt phụ thuộc điện thoại (iOS: Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Việt).</div>
+  <input id="vno" placeholder="Khi tặng quà chưa có tương tác" style="margin-top:6px">
   <input id="vj" placeholder="Khi có người mới vào xem" style="margin-top:6px">
   <label class="cb"><input type="checkbox" id="jn">👋 Chào người mới vào live</label>
   <label class="cb"><input type="checkbox" id="tps">💡 Tự nhắc cách chơi khi im lặng quá</label>
@@ -167,6 +169,7 @@ button.p{background:#fe2c55;border-color:#fe2c55}
   <div id="tests"></div>
   <button class="b" id="demoBtn" onclick="toggleDemo()">▶ Demo tự động</button>
   <button class="b" onclick="resetGame()">↺ Reset game</button>
+  <button class="b" onclick="clearBoards();">🗑 Xoá bảng top</button>
   <h3>Tin nhắn nhận được (debug)</h3>
   <div id="dbg">(trống)</div>
 </div>
@@ -180,7 +183,7 @@ const COLS=20, ROWS=300, N=COLS*ROWS;
 const COL=[null,[139,90,43],[128,128,128],[240,196,48],[58,62,80],[30,18,52]];       // màu nền ô
 const PCOL=[null,[139,90,43],[135,135,135],[245,205,60],[70,225,215],[120,55,180]];  // màu mảnh vỡ
 const typeForRow=r=>r<60?1:r<120?2:r<180?3:r<240?4:5;
-const DEF_ASAY={'win+':'Cộng một win! Tháp lên nào!','win+3':'Ba win luôn! Đại gia đây rồi!','win-':'Ối! Trừ một win, khổ thân tui quá!','tnt':'Bom! Bùm bùm bùm!','meteor':'Mưa bom rồi, chạy đi chạy đi!','creeper':'Creeper tới rồi, xì xì xì, coi chừng nổ!','lava':'Dung nham, nóng quá nóng quá!','boost':'Tăng tốc, bay như gió!','slow':'Chậm lại nào, từ từ thôi!','freeze':'Đóng băng, lạnh cóng luôn!','rain':'Mưa gạch, một trăm khối đổ xuống!'};
+const DEF_ASAY={'reset':'Reset! Làm lại từ đầu nào cả nhà!','win+':'Cộng một win! Tháp lên nào!','win+3':'Ba win luôn! Đại gia đây rồi!','win-':'Ối! Trừ một win, khổ thân tui quá!','tnt':'Bom! Bùm bùm bùm!','meteor':'Mưa bom rồi, chạy đi chạy đi!','creeper':'Creeper tới rồi, xì xì xì, coi chừng nổ!','lava':'Dung nham, nóng quá nóng quá!','boost':'Tăng tốc, bay như gió!','slow':'Chậm lại nào, từ từ thôi!','freeze':'Đóng băng, lạnh cóng luôn!','rain':'Mưa gạch, một trăm khối đổ xuống!'};
 const DEF_PRON={'rose':'hoa hồng','tiktok':'tích tốc','gg':'gi gi','heart me':'tim cho tui','finger heart':'tim ngón tay','doughnut':'bánh đô nát','hand hearts':'tay ôm trái tim','perfume':'nước hoa','love you':'yêu bạn','galaxy':'thiên hà','lion':'sư tử','universe':'vũ trụ','corgi':'chó corgi','money gun':'súng bắn tiền','swan':'thiên nga','train':'tàu hoả','sports car':'siêu xe','tnt':'bom'};
 const DEF_RULES=[
   {on:'gift',p:'rose',do:'win+'},{on:'gift',p:'tiktok',do:'win+'},{on:'gift',p:'heart me',do:'win-'},
@@ -188,7 +191,7 @@ const DEF_RULES=[
   {on:'gift',p:'hand hearts',do:'boost'},{on:'gift',p:'love you',do:'freeze'},{on:'gift',p:'perfume',do:'rain'},
   {on:'gift',p:'galaxy',do:'meteor'},{on:'gift',p:'lion',do:'win+3'},
   {on:'follow',p:'',do:'boost'},{on:'share',p:'',do:'rain'},{on:'like',p:'100',do:'rain'}];
-const DEF={ws:'',uid:'',token:'',key:'',rate:15,hold:10,goalw:15,likeBlocks:1,legend:true,gimg:{},music:true,vol:35,sfx:true,voice:true,vg:'Cảm ơn {ten} đã gửi tặng {qua}',vf:'Cảm ơn {ten} đã follow, hoan hô!',vs:'Cảm ơn {ten} đã chia sẻ, bạn quá tốt!',vj:'Chào mừng {ten} ghé live, ở lại chơi với tui nha',veng:'ms',ttsurl:'',mvoice:'vi-VN-HoaiMyNeural',vvoice:'',vrate:1,vpitch:1,joinv:true,tips:true,tipSec:70,lms:500,asay:DEF_ASAY,pron:DEF_PRON,rules:DEF_RULES};
+const DEF={ws:'',uid:'',token:'',key:'',rate:15,hold:10,goalw:15,likeBlocks:1,legend:true,gimg:{},music:true,vol:35,sfx:true,voice:true,vg:'Cảm ơn {ten} đã gửi tặng {qua}',vf:'Cảm ơn {ten} đã follow, hoan hô!',vs:'Cảm ơn {ten} đã chia sẻ, bạn quá tốt!',vj:'Chào mừng {ten} ghé live, ở lại chơi với tui nha',veng:'ms',ttsurl:'',mvoice:'vi-VN-HoaiMyNeural',vvoice:'',vrate:1,vpitch:1,vno:'Cảm ơn {ten} thật nhiều thật nhiều luôn! Bạn hãy chọn một món quà có tương tác để chơi với tôi nha, nhìn bảng hai bên màn hình nè',joinv:true,tips:true,tipSec:70,lms:500,asay:DEF_ASAY,pron:DEF_PRON,rules:DEF_RULES};
 function migrateRules(c){
   const r=[];
   Object.entries(c.gifts||{}).forEach(([k,a])=>r.push({on:'gift',p:k,do:a}));
@@ -204,7 +207,7 @@ try{
 }catch(e){}
 if(!CFG.gimg)CFG.gimg={};
 {const OLD={vg:'Cảm ơn {ten} đã tặng {qua}',vf:'Cảm ơn {ten} đã follow',vs:'Cảm ơn {ten} đã chia sẻ'};Object.keys(OLD).forEach(k=>{if(CFG[k]===OLD[k])CFG[k]=DEF[k]});
- if(!CFG.asay||typeof CFG.asay!=='object')CFG.asay=Object.assign({},DEF_ASAY);if(!CFG.pron||typeof CFG.pron!=='object')CFG.pron=Object.assign({},DEF_PRON)}
+ if(!CFG.asay||typeof CFG.asay!=='object')CFG.asay=Object.assign({},DEF_ASAY);if(CFG.asay.reset===undefined)CFG.asay.reset=DEF_ASAY.reset;if(!CFG.pron||typeof CFG.pron!=='object')CFG.pron=Object.assign({},DEF_PRON)}
 const qs=new URLSearchParams(location.search);
 if(qs.get('uid'))CFG.uid=qs.get('uid');if(qs.get('token'))CFG.token=qs.get('token');
 if(qs.get('ws'))CFG.ws=qs.get('ws');
@@ -480,6 +483,7 @@ const ACTION={
  'boost':{e:'⚡',t:'Tăng tốc',fn:w=>{boostUntil=clock+15;ftext('⚡ x5 TỐC ĐỘ','#25f4ee');feed(`⚡ ${w}: tăng tốc 15s`)}},
  'slow':{e:'🐌',t:'Làm chậm',fn:w=>{slowUntil=clock+15;ftext('🐌 LÀM CHẬM','#b08cff');feed(`🐌 ${w}: làm chậm 15s`)}},
  'freeze':{e:'🧊',t:'Đóng băng',fn:w=>{freezeUntil=clock+8;ftext('🧊 ĐÓNG BĂNG','#9be7ff');feed(`🧊 ${w}: đóng băng 8s`)}},
+ 'reset':{e:'🔄',t:'Reset game',fn:w=>{resetPlay();ftext('🔄 RESET!','#25f4ee');feed(`🔄 ${w}: reset trò chơi`);flash()}},
  'rain':{e:'🧱',t:'Mưa khối',fn:w=>{for(let k=0;k<100;k++)later(k*.015,putSafe);ftext('🧱 +100 KHỐI','#ffd23f');feed(`🧱 ${w}: mưa 100 khối`)}}
 };
 function act(a,who='Khách'){if(over)return;const A=ACTION[a];if(A)A.fn(who)}
@@ -505,7 +509,9 @@ function gift(name,who,n=1,dia=0,img=''){
     const cs=CFG.rules.filter(r=>r.on==='coin'&&+r.p>0&&dia>=+r.p).sort((a,b)=>b.p-a.p);
     if(cs.length)rs=[cs[0]];
   }
-  thank('gift',who,(n>1?n+' ':'')+spoken(name),n,effSay(rs),key);
+  const qs_=(n>1?n+' ':'')+spoken(name);
+  if(rs.length)thank('gift',who,qs_,n,effSay(rs),key);
+  else{thank('nogift',who,qs_,n,noTip(),key);ftext('💖 CẢM ƠN '+String(who).slice(0,14).toUpperCase()+'!','#ff7aa8');confetti(25)}
   banner(CAT_N[key]||'🎁',`${who} tặng ${name}${n>1?' ×'+n:''}`,(rs[0]&&rs[0].img)||gimgOf(name));
   addTop(who,(dia||1)*n);
   if(!rs.length){feed(`🎁 ${who}: ${name}${dia?` (${dia} xu)`:''} (chưa gán)`);return}
@@ -513,7 +519,7 @@ function gift(name,who,n=1,dia=0,img=''){
 }
 const accMap=new WeakMap();
 function like(n,who){
-  n=Math.max(1,n|0);likesTotal+=n;
+  n=Math.max(1,n|0);likesTotal+=n;addLikeTop(who,n);
   {const ms=CFG.lms||500;if(Math.floor(likesTotal/ms)>Math.floor((likesTotal-n)/ms)){const m=Math.floor(likesTotal/ms)*ms;ftext(`❤️ ${m} TIM!`,'#ff4d6d');confetti(30);banner('❤️',`${m} lượt tim!`);say(`Wow, đủ ${m} tim rồi! Cảm ơn cả nhà, thả tiếp đi nào!`,1)}}
   if(!over)bonusQ=Math.min(800,bonusQ+n*(CFG.likeBlocks||0));
   const t=performance.now();
@@ -648,6 +654,7 @@ function sfx(k){
     case 'slow':tone(600,t,.5,'square',.1,D,150);break;
     case 'freeze':arp([1568,2093,2637],'sine',.1,.06);break;
     case 'rain':for(let i=0;i<6;i++)tone(300+i*40,t+i*.05,.08,'square',.08,D);break;
+    case 'reset':arp([784,659,523,392,523,784],'square',.1,.07);break;
     case 'gift':arp([880,1175],'sine',.14,.09);break;
     case 'follow':arp([659,880],'triangle',.16,.1);break;
     case 'share':tone(400,t,.3,'triangle',.14,D,1000);break;
@@ -720,12 +727,12 @@ const effSay=rs=>{const r=rs&&rs[0];return (r&&CFG.asay&&CFG.asay[r.do])||''};
 function fmtVoice(tpl,who,qua,n){return String(tpl).split('{ten}').join(tenOf(who)).split('{qua}').join(qua||'').split('{sl}').join(n||1)}
 function thank(kind,who,qua,n,extra,key){
   if(!CFG.voice)return;
-  const tpl=kind==='gift'?CFG.vg:kind==='follow'?CFG.vf:CFG.vs;
+  const tpl=kind==='gift'?CFG.vg:kind==='nogift'?CFG.vno:kind==='follow'?CFG.vf:CFG.vs;
   extra=extra||'';if(!tpl&&!extra)return;
   const k=kind+'|'+who+'|'+(key||qua),t=Date.now();
   if(vLast.get(k)&&t-vLast.get(k)<4000)return;vLast.set(k,t);if(vLast.size>200)vLast.clear();
   const a=tpl?fmtVoice(tpl,who,qua,n):'';
-  speak(a+(a&&extra?(/[.!?]$/.test(a)?' ':'. '):'')+extra,kind==='gift'?2:1);
+  speak(a+(a&&extra?(/[.!?]$/.test(a)?' ':'. '):'')+extra,(kind==='gift'||kind==='nogift')?2:1);
 }
 function testVoice(){
   unlock();
@@ -751,16 +758,44 @@ function banner(emo,text,img){
   b.appendChild(ic);b.appendChild(tx);$('gb').appendChild(b);
   setTimeout(()=>b.remove(),4100);while($('gb').children.length>3)$('gb').firstChild.remove();
 }
-const tops=new Map();
-function addTop(who,sc){tops.set(who,(tops.get(who)||0)+sc);if(tops.size>200){const m=[...tops].sort((a,b)=>b[1]-a[1]).slice(0,50);tops.clear();m.forEach(([k,v])=>tops.set(k,v))}renderTop()}
-function renderTop(){
-  const el=$('top'),a=[...tops].sort((x,y)=>y[1]-x[1]).slice(0,3);
-  if(!a.length){el.style.display='none';return}
-  el.style.display='block';el.innerHTML='<b>🏅 TOP ỦNG HỘ</b>';
-  a.forEach(([k,v],i)=>{const d=document.createElement('div');d.textContent=['🥇','🥈','🥉'][i]+' '+k+' · '+v;el.appendChild(d)});
+const tops=new Map(),likeTop=new Map();let sbT=null,lastLead={g:0,l:0};
+const leaderOf=m=>{let k='',v=-1;m.forEach((x,y)=>{if(x>v){v=x;k=y}});return k};
+function prune(m){if(m.size>300){const a=[...m].sort((x,y)=>y[1]-x[1]).slice(0,100);m.clear();a.forEach(([k,v])=>m.set(k,v))}}
+function saveBoards(){clearTimeout(sbT);sbT=setTimeout(()=>{try{localStorage.setItem('lapdat3.top',JSON.stringify({g:[...tops],l:[...likeTop]}))}catch(e){}},2000)}
+function addTop(who,sc){
+  const bf=leaderOf(tops);tops.set(who,(tops.get(who)||0)+sc);prune(tops);
+  const af=leaderOf(tops),t=Date.now();
+  if(bf&&af!==bf&&t-lastLead.g>15000){lastLead.g=t;say(`Chúc mừng ${tenOf(af)} đã lên top một đại gia ủng hộ!`,1)}
+  saveBoards();renderTop();
 }
+function addLikeTop(who,n){
+  const bf=leaderOf(likeTop);likeTop.set(who,(likeTop.get(who)||0)+n);prune(likeTop);
+  const af=leaderOf(likeTop),t=Date.now();
+  if(bf&&af!==bf&&likeTop.get(af)>=30&&t-lastLead.l>15000){lastLead.l=t;say(`${tenOf(af)} đang dẫn đầu bảng thả tim, cố lên mọi người!`,1)}
+  saveBoards();renderTop();
+}
+function renderTop(){
+  const el=$('top'),g=[...tops].sort((x,y)=>y[1]-x[1]).slice(0,3),l=[...likeTop].sort((x,y)=>y[1]-x[1]).slice(0,3);
+  el.innerHTML='';
+  if(!g.length&&!l.length){el.style.display='none';return}
+  el.style.display='block';
+  const sec=(title,cls,arr,unit)=>{
+    if(!arr.length)return;
+    const h=document.createElement('b');h.textContent=title;if(cls)h.className=cls;el.appendChild(h);
+    arr.forEach(([k,v],i)=>{const d=document.createElement('div');d.textContent=['🥇','🥈','🥉'][i]+' '+k+' · '+v+unit;el.appendChild(d)});
+  };
+  sec('🏅 TOP ỦNG HỘ (xu)','',g,'');
+  sec('❤️ TOP THẢ TIM','l',l,'');
+}
+try{const o=JSON.parse(localStorage.getItem('lapdat3.top')||'null');if(o){(o.g||[]).forEach(([k,v])=>tops.set(k,v));(o.l||[]).forEach(([k,v])=>likeTop.set(k,v))}}catch(e){}
 /* nhắc cách chơi khi im lặng */
-const TIPH={'win+':'cộng một win cho tui','win+3':'cộng ba win luôn','win-':'trừ win tui, ác quá','tnt':'thả bom phá tháp','meteor':'đổ mưa bom xuống tháp','creeper':'thả creeper rượt tui','lava':'đổ dung nham lên tháp','boost':'cho tui chạy nhanh như gió','slow':'bắt tui đi chậm lại','freeze':'đóng băng tui luôn','rain':'mưa gạch xây tháp giùm tui'};
+const TIPH={'reset':'reset lại trò chơi từ đầu','win+':'cộng một win cho tui','win+3':'cộng ba win luôn','win-':'trừ win tui, ác quá','tnt':'thả bom phá tháp','meteor':'đổ mưa bom xuống tháp','creeper':'thả creeper rượt tui','lava':'đổ dung nham lên tháp','boost':'cho tui chạy nhanh như gió','slow':'bắt tui đi chậm lại','freeze':'đóng băng tui luôn','rain':'mưa gạch xây tháp giùm tui'};
+function noTip(){
+  const g=CFG.rules.filter(r=>r.on==='gift'&&TIPH[r.do]);
+  if(!g.length)return '';
+  const r=g[Math.floor(Math.random()*g.length)];
+  return `Ví dụ tặng ${spoken(r.p)} là ${TIPH[r.do]} đó`;
+}
 function nextTip(){
   const L=[];
   CFG.rules.forEach(r=>{
@@ -1181,7 +1216,7 @@ function openSet(){
   $('rl').innerHTML='';CFG.rules.forEach(r=>addRule(r));
   $('leg').checked=!!CFG.legend;
   $('mus').checked=!!CFG.music;$('vol').value=CFG.vol;$('sfx').checked=!!CFG.sfx;$('voi').checked=!!CFG.voice;
-  $('vg').value=CFG.vg||'';$('vf').value=CFG.vf||'';$('vs').value=CFG.vs||'';$('vj').value=CFG.vj||'';
+  $('vg').value=CFG.vg||'';$('vf').value=CFG.vf||'';$('vs').value=CFG.vs||'';$('vj').value=CFG.vj||'';$('vno').value=CFG.vno||'';
   $('jn').checked=!!CFG.joinv;$('tps').checked=!!CFG.tips;$('tsec').value=CFG.tipSec;$('lms').value=CFG.lms;
   $('veng').value=CFG.veng||'ms';$('tts').value=CFG.ttsurl||'';$('mvoice').value=CFG.mvoice||'vi-VN-HoaiMyNeural';fillVoices();$('vrate').value=CFG.vrate||1;$('vpitch').value=CFG.vpitch||1;
   $('asay').value=toKV(CFG.asay);$('pron').value=toKV(CFG.pron);
@@ -1207,7 +1242,7 @@ function saveCfg(go,stay){
   const lb=parseFloat($('likeb').value);CFG.likeBlocks=isNaN(lb)?1:Math.max(0,lb);
   CFG.legend=$('leg').checked;
   CFG.music=$('mus').checked;CFG.vol=+$('vol').value;CFG.sfx=$('sfx').checked;CFG.voice=$('voi').checked;
-  CFG.vg=$('vg').value.trim();CFG.vf=$('vf').value.trim();CFG.vs=$('vs').value.trim();CFG.vj=$('vj').value.trim();
+  CFG.vg=$('vg').value.trim();CFG.vf=$('vf').value.trim();CFG.vs=$('vs').value.trim();CFG.vj=$('vj').value.trim();CFG.vno=$('vno').value.trim();
   CFG.joinv=$('jn').checked;CFG.tips=$('tps').checked;CFG.tipSec=Math.max(20,+$('tsec').value||70);CFG.lms=Math.max(50,+$('lms').value||500);
   CFG.asay=parseKV($('asay').value);CFG.pron=parseKV($('pron').value);
   CFG.veng=$('veng').value;CFG.ttsurl=$('tts').value.trim();CFG.mvoice=$('mvoice').value;CFG.vvoice=$('vsel').value;CFG.vrate=+$('vrate').value||1;CFG.vpitch=+$('vpitch').value||1;
@@ -1220,11 +1255,11 @@ $('gear').onclick=openSet;
 function parseKV(t){const o={};String(t||'').split('\n').forEach(l=>{const i=l.indexOf('=');if(i<1)return;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim();if(k&&v)o[k]=v});return o}
 function toKV(o){return Object.keys(o||{}).map(k=>k+' = '+o[k]).join('\n')}
 function resetVoice(){
-  ['vg','vf','vs','vj','veng','ttsurl','mvoice','vvoice','vrate','vpitch','joinv','tips','tipSec','lms'].forEach(k=>CFG[k]=DEF[k]);
+  ['vg','vf','vs','vj','vno','veng','ttsurl','mvoice','vvoice','vrate','vpitch','joinv','tips','tipSec','lms'].forEach(k=>CFG[k]=DEF[k]);
   CFG.asay=Object.assign({},DEF_ASAY);CFG.pron=Object.assign({},DEF_PRON);
   saveLS();openSet();
 }
-const BK_KEYS=['ws','uid','key','token','rate','hold','goalw','likeBlocks','legend','gimg','music','vol','sfx','voice','vg','vf','vs','vj','veng','ttsurl','mvoice','vvoice','vrate','vpitch','joinv','tips','tipSec','lms','asay','pron','rules'];
+const BK_KEYS=['ws','uid','key','token','rate','hold','goalw','likeBlocks','legend','gimg','music','vol','sfx','voice','vg','vf','vs','vj','vno','veng','ttsurl','mvoice','vvoice','vrate','vpitch','joinv','tips','tipSec','lms','asay','pron','rules'];
 const bkmsg=t=>{$('bkmsg').textContent=t};
 function buildBackup(){
   saveCfg(false,true);
@@ -1283,9 +1318,11 @@ function toggleDemo(){
     else act(AKEYS[Math.random()*AKEYS.length|0],'Demo');
   },1400);
 }
-function resetGame(){clearTower();wins=0;over=false;P.x=COLS/2;P.y=0;P.vx=P.vy=0;cam=0;boostUntil=freezeUntil=slowUntil=0;likesTotal=0;tops.clear();renderTop();$('end').classList.remove('show');closeSet()}
+function resetPlay(){clearTower();wins=0;over=false;P.x=COLS/2;P.y=0;P.vx=P.vy=0;P.on=true;cam=0;boostUntil=freezeUntil=slowUntil=0;$('end').classList.remove('show')}
+function resetGame(){resetPlay();likesTotal=0;closeSet()}
+function clearBoards(){tops.clear();likeTop.clear();saveBoards();renderTop();bkmsg('✔ Đã xoá 2 bảng xếp hạng')}
 window.handleGift=gift;window.handleComment=comment;window.handleLike=like;
-renderLegend();
+renderLegend();renderTop();
 requestAnimationFrame(frame);
 </script>
 </body>
