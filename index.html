@@ -65,7 +65,10 @@ button.p{background:#fe2c55;border-color:#fe2c55}
 #top{position:absolute;right:8px;bottom:calc(env(safe-area-inset-bottom) + 10px);width:44%;max-width:190px;background:rgba(10,12,30,.66);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:6px 9px;font-size:11px;line-height:1.5;pointer-events:none;display:none;z-index:3}
 #top b{display:block;color:#ffd23f;font-size:11px}
 #top b.l{color:#ff7aa8;margin-top:5px;padding-top:4px;border-top:1px solid rgba(255,255,255,.14)}
-#top div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top div{display:flex;align-items:center;white-space:nowrap;overflow:hidden}
+#top div .nm{overflow:hidden;text-overflow:ellipsis}
+.av{width:18px;height:18px;border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;margin:0 4px}
+.gbi .av{width:34px;height:34px;font-size:15px;margin:0;border:2px solid #fff}
 #conn{pointer-events:auto;text-decoration:underline}
 .vs{width:100%;background:#1a1f36;color:#fff;border:1px solid #3a4270;border-radius:8px;padding:9px;font-size:14px;margin-top:6px}
 .cb{display:block;margin-top:10px;font-size:14px}
@@ -511,8 +514,8 @@ function gift(name,who,n=1,dia=0,img=''){
   }
   const qs_=(n>1?n+' ':'')+spoken(name);
   if(rs.length)thank('gift',who,qs_,n,effSay(rs),key);
-  else{thank('nogift',who,qs_,n,noTip(),key);ftext('💖 CẢM ƠN '+String(who).slice(0,14).toUpperCase()+'!','#ff7aa8');confetti(25)}
-  banner(CAT_N[key]||'🎁',`${who} tặng ${name}${n>1?' ×'+n:''}`,(rs[0]&&rs[0].img)||gimgOf(name));
+  else{thank('nogift',who,qs_,n,noTip(),key);ftext('💖 CẢM ƠN '+(isUnk(who)?'BẠN':String(who).slice(0,14).toUpperCase())+'!','#ff7aa8');confetti(25)}
+  banner(CAT_N[key]||'🎁',`${isUnk(who)?'Có người':who} tặng ${name}${n>1?' ×'+n:''}`,(rs[0]&&rs[0].img)||gimgOf(name),who);
   addTop(who,(dia||1)*n);
   if(!rs.length){feed(`🎁 ${who}: ${name}${dia?` (${dia} xu)`:''} (chưa gán)`);return}
   for(let i=0;i<Math.min(n,20);i++)rs.forEach(r=>runRule(r,who));
@@ -536,7 +539,7 @@ function social(kind,who){
   sfx(kind);
   ftext(kind==='follow'?'➕ FOLLOW!':'↗️ SHARE!','#25f4ee');
   const rs=CFG.rules.filter(r=>r.on===kind);
-  thank(kind,who,'',1,effSay(rs));banner(kind==='follow'?'➕':'↗️',`${who} đã ${kind==='follow'?'follow':'chia sẻ'}`);
+  thank(kind,who,'',1,effSay(rs));banner(kind==='follow'?'➕':'↗️',`${isUnk(who)?'Có người':who} đã ${kind==='follow'?'follow':'chia sẻ'}`,'',who);
   if(!rs.length){feed(`${kind==='follow'?'➕':'↗️'} ${who} ${kind} (chưa gán hiệu ứng)`);return}
   rs.forEach(r=>runRule(r,who,kind));
 }
@@ -721,7 +724,19 @@ function fillVoices(){
   sel.value=CFG.vvoice||'';
 }
 try{speechSynthesis.onvoiceschanged=fillVoices}catch(e){}
-const tenOf=who=>String(who||'').replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim().slice(0,24)||'bạn';
+const UNK=new Set(['','khách','khach','unknown','anonymous','guest','ẩn danh','an danh','ai đó','ai do']);
+const isUnk=w=>UNK.has(String(w==null?'':w).trim().toLowerCase());
+const AV=new Map();
+function mkAv(who){
+  const d=document.createElement('span');d.className='av';
+  const n=String(who||'?').trim();let h=0;for(const c of n)h=(h*31+c.codePointAt(0))>>>0;
+  d.style.background='hsl('+(h%360)+',55%,45%)';d.textContent=(Array.from(n)[0]||'?').toUpperCase();
+  const u=AV.get(who);
+  if(u){const im=new Image();im.className='av';im.referrerPolicy='no-referrer';im.onload=()=>{if(d.parentNode)d.parentNode.replaceChild(im,d)};im.src=u}
+  return d;
+}
+const tenOf0=who=>String(who||'').replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim().slice(0,24)||'bạn';
+const tenOf=who=>isUnk(who)?'bạn':tenOf0(who);
 const spoken=name=>{const k=norm(name);return (CFG.pron&&CFG.pron[k])||String(name)};
 const effSay=rs=>{const r=rs&&rs[0];return (r&&CFG.asay&&CFG.asay[r.do])||''};
 function fmtVoice(tpl,who,qua,n){return String(tpl).split('{ten}').join(tenOf(who)).split('{qua}').join(qua||'').split('{sl}').join(n||1)}
@@ -750,25 +765,28 @@ function greet(who){
   feed('👋 '+who+' vào xem');speak(fmtVoice(CFG.vj,who),0);
 }
 /* bảng quà vừa tặng + top ủng hộ */
-function banner(emo,text,img){
+function banner(emo,text,img,who){
   const b=document.createElement('div');b.className='gbi';
+  if(who&&!isUnk(who))b.appendChild(mkAv(who));
+  const tx=document.createElement('span');tx.className='tx';tx.textContent=text;b.appendChild(tx);
   const ic=document.createElement('div');ic.className='ic';ic.textContent=emo;
   if(img){const im=new Image();im.referrerPolicy='no-referrer';im.onload=()=>{ic.textContent='';ic.appendChild(im)};im.src=img}
-  const tx=document.createElement('span');tx.className='tx';tx.textContent=text;
-  b.appendChild(ic);b.appendChild(tx);$('gb').appendChild(b);
+  b.appendChild(ic);$('gb').appendChild(b);
   setTimeout(()=>b.remove(),4100);while($('gb').children.length>3)$('gb').firstChild.remove();
 }
 const tops=new Map(),likeTop=new Map();let sbT=null,lastLead={g:0,l:0};
 const leaderOf=m=>{let k='',v=-1;m.forEach((x,y)=>{if(x>v){v=x;k=y}});return k};
 function prune(m){if(m.size>300){const a=[...m].sort((x,y)=>y[1]-x[1]).slice(0,100);m.clear();a.forEach(([k,v])=>m.set(k,v))}}
-function saveBoards(){clearTimeout(sbT);sbT=setTimeout(()=>{try{localStorage.setItem('lapdat3.top',JSON.stringify({g:[...tops],l:[...likeTop]}))}catch(e){}},2000)}
+function saveBoards(){clearTimeout(sbT);sbT=setTimeout(()=>{try{{const a={};[...tops.keys(),...likeTop.keys()].forEach(k=>{if(AV.has(k))a[k]=AV.get(k)});localStorage.setItem('lapdat3.top',JSON.stringify({g:[...tops],l:[...likeTop],a}))}}catch(e){}},2000)}
 function addTop(who,sc){
+  if(isUnk(who))return;
   const bf=leaderOf(tops);tops.set(who,(tops.get(who)||0)+sc);prune(tops);
   const af=leaderOf(tops),t=Date.now();
   if(bf&&af!==bf&&t-lastLead.g>15000){lastLead.g=t;say(`Chúc mừng ${tenOf(af)} đã lên top một đại gia ủng hộ!`,1)}
   saveBoards();renderTop();
 }
 function addLikeTop(who,n){
+  if(isUnk(who))return;
   const bf=leaderOf(likeTop);likeTop.set(who,(likeTop.get(who)||0)+n);prune(likeTop);
   const af=leaderOf(likeTop),t=Date.now();
   if(bf&&af!==bf&&likeTop.get(af)>=30&&t-lastLead.l>15000){lastLead.l=t;say(`${tenOf(af)} đang dẫn đầu bảng thả tim, cố lên mọi người!`,1)}
@@ -782,12 +800,12 @@ function renderTop(){
   const sec=(title,cls,arr,unit)=>{
     if(!arr.length)return;
     const h=document.createElement('b');h.textContent=title;if(cls)h.className=cls;el.appendChild(h);
-    arr.forEach(([k,v],i)=>{const d=document.createElement('div');d.textContent=['🥇','🥈','🥉'][i]+' '+k+' · '+v+unit;el.appendChild(d)});
+    arr.forEach(([k,v],i)=>{const d=document.createElement('div');d.appendChild(document.createTextNode(['🥇','🥈','🥉'][i]));d.appendChild(mkAv(k));const nm=document.createElement('span');nm.className='nm';nm.textContent=k+' · '+v+unit;d.appendChild(nm);el.appendChild(d)});
   };
   sec('🏅 TOP ỦNG HỘ (xu)','',g,'');
   sec('❤️ TOP THẢ TIM','l',l,'');
 }
-try{const o=JSON.parse(localStorage.getItem('lapdat3.top')||'null');if(o){(o.g||[]).forEach(([k,v])=>tops.set(k,v));(o.l||[]).forEach(([k,v])=>likeTop.set(k,v))}}catch(e){}
+try{const o=JSON.parse(localStorage.getItem('lapdat3.top')||'null');if(o){Object.keys(o.a||{}).forEach(k=>AV.set(k,o.a[k]));(o.g||[]).forEach(([k,v])=>tops.set(k,v));(o.l||[]).forEach(([k,v])=>likeTop.set(k,v))}}catch(e){}
 /* nhắc cách chơi khi im lặng */
 const TIPH={'reset':'reset lại trò chơi từ đầu','win+':'cộng một win cho tui','win+3':'cộng ba win luôn','win-':'trừ win tui, ác quá','tnt':'thả bom phá tháp','meteor':'đổ mưa bom xuống tháp','creeper':'thả creeper rượt tui','lava':'đổ dung nham lên tháp','boost':'cho tui chạy nhanh như gió','slow':'bắt tui đi chậm lại','freeze':'đóng băng tui luôn','rain':'mưa gạch xây tháp giùm tui'};
 function noTip(){
@@ -885,6 +903,18 @@ function handleMsg(raw){
 }
 // dữ liệu thô từ tik.tools: quà combo gửi nhiều lần với repeatCount tăng dần → chỉ lấy phần tăng thêm
 const _gl=new Map();let _lt=0;
+function pickUrl(x){
+  if(!x)return '';
+  if(typeof x==='string')return /^https?:/i.test(x)?x.replace(/^http:/i,'https:'):'';
+  const u=x.urlList||x.url_list||x.urls;
+  if(Array.isArray(u)&&u[0])return String(u[0]).replace(/^http:/i,'https:');
+  return typeof x.url==='string'?x.url.replace(/^http:/i,'https:'):'';
+}
+function avOf(d,u){
+  u=(u&&typeof u==='object')?u:{};
+  for(const x of [u.profilePictureUrl,u.profilePicture,u.avatarThumb,u.avatarMedium,u.avatarLarger,u.avatar,u.avatarUrl,u.profile_picture_url,d.profilePictureUrl,d.userAvatar,d.avatar]){const r=pickUrl(x);if(r)return r}
+  return '';
+}
 function imgOf(d,g){
   g=g||{};
   for(const x of [d.giftPictureUrl,d.gift_picture_url,d.giftImage,d.image,d.giftIcon,g.giftPictureUrl,g.giftImage,g.image,g.icon]){
@@ -920,7 +950,9 @@ function one(m){
   const type=String(m.type||m.event||m.eventType||m.messageType||m.method||'').toLowerCase();
   const raw=m.event!==undefined&&m.data!==undefined;
   const d=m.data||m.payload||m,u=d.user;
-  const who=typeof u==='string'?u:((u&&(u.nickname||u.uniqueId||u.unique_id))||d.nickname||d.uniqueId||'khách');
+  let who=typeof u==='string'?u:((u&&(u.nickname||u.uniqueId||u.unique_id))||d.nickname||d.uniqueId||'');
+  if(isUnk(who))who='Ai đó';
+  else{const av=avOf(d,u);if(av){AV.set(who,av);if(AV.size>600){const k=AV.keys().next().value;AV.delete(k)}}}
   if(type==='status'){dbg('ℹ '+(m.msg||''));conn(/^(Đã nối)/.test(m.msg||''));return}
   if(type.includes('gift')){
     if(raw){const g=rawGift(d,who);if(g)gift(g.name,who,Math.min(g.n,20),g.dia,g.img)}
