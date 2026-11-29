@@ -126,7 +126,10 @@ button.p{background:#fe2c55;border-color:#fe2c55}
   <div id="rl"></div>
   <button class="b" onclick="addRule()">+ Thêm tương tác</button>
   <datalist id="giftlist"></datalist>
-  <div style="font-size:12px;opacity:.7;margin-top:12px">Quà phổ biến (bấm để thêm):</div>
+  <button class="b p" onclick="loadCatalog()" style="margin-top:10px">⬇ Tải danh sách quà + ảnh tự động</button>
+  <div id="gmsg" style="font-size:12px;margin-top:4px;color:#25f4ee"></div>
+  <input id="gsearch" placeholder="🔍 Tìm quà theo tên hoặc ID…" autocapitalize="off" autocorrect="off" style="margin-top:6px">
+  <div style="font-size:12px;opacity:.7;margin-top:12px">Quà (bấm để thêm):</div>
   <div id="cat"></div>
   <div style="font-size:12px;opacity:.7;margin-top:10px">Quà vừa thấy trong live (bấm để thêm):</div>
   <div id="seen"></div>
@@ -500,17 +503,21 @@ function runRule(r,who,tag){
   else if(tag==='comment')say(`${tenOf(who)} vừa gõ ${spoken(r.p)}. ${e}`,1);
 }
 function saveLS(){try{localStorage.setItem('lapdat3.cfg',JSON.stringify(CFG))}catch(e){}}
-function gift(name,who,n=1,dia=0,img=''){
+function gift(name,who,n=1,dia=0,img='',id){
+  {const m=/^gift_(\d+)$/i.exec(String(name==null?'':name).trim()),gid=id!=null&&id!==''?id:(m&&m[1]);
+   const un=/^(|unknown|undefined|null|gift_\d+)$/i.test(String(name==null?'':name).trim());
+   if((un||m)&&gid!=null){const c=GCAT.byId.get(String(gid));if(c){name=c.name;if(!img)img=c.icon}}
+   const c2=GCAT.byName.get(norm(name));if(c2){if(!dia)dia=c2.dia;if(!img&&!CFG.gimg[norm(name)])img=c2.icon}}
   const unkG=/^(|unknown|undefined|null|gift_\d+)$/i.test(String(name==null?'':name).trim());
   if(unkG)name='quà';
   const key=norm(name);
   if(!unkG){seen.set(key,(seen.get(key)||0)+n);if(dia)seenDia.set(key,dia)}
   if(img&&CFG.gimg[key]!==img){
     CFG.gimg[key]=img;const ks=Object.keys(CFG.gimg);if(ks.length>300)delete CFG.gimg[ks[0]];
-    saveLS();if(CFG.rules.some(r=>r.on==='gift'&&norm(r.p)===key))renderLegend();
+    saveLS();if(CFG.rules.some(r=>r.on==='gift'&&ruleHit(r,key,id)))renderLegend();
   }
   sfx('gift');
-  let rs=CFG.rules.filter(r=>r.on==='gift'&&norm(r.p)===key);
+  let rs=CFG.rules.filter(r=>r.on==='gift'&&ruleHit(r,key,id));
   if(!rs.length&&dia>0){
     const cs=CFG.rules.filter(r=>r.on==='coin'&&+r.p>0&&dia>=+r.p).sort((a,b)=>b.p-a.p);
     if(cs.length)rs=[cs[0]];
@@ -556,12 +563,59 @@ function comment(t,who){
 const cap=x=>String(x).replace(/\b\w/g,c=>c.toUpperCase());
 const CAT_ICO={'Rose':'🌹','TikTok':'🎵','GG':'👍','Heart Me':'💗','Finger Heart':'🫰','Doughnut':'🍩','Hand Hearts':'🫶','Perfume':'🧴','Love you':'🤟','Galaxy':'🌌','Lion':'🦁','Universe':'🪐','Corgi':'🐶','Money Gun':'💸','Swan':'🦢','Train':'🚆','Sports Car':'🏎️'};
 const CAT_N={};Object.keys(CAT_ICO).forEach(k=>CAT_N[k.toLowerCase()]=CAT_ICO[k]);
-const gimgOf=n=>(CFG.gimg&&CFG.gimg[norm(n)])||'';
+const GCAT={list:[],byName:new Map(),byId:new Map()};
+function setGcat(list){
+  GCAT.list=list;GCAT.byName=new Map();GCAT.byId=new Map();
+  list.forEach(g=>{GCAT.byName.set(norm(g.name),g);GCAT.byId.set(String(g.id),g)});
+}
+try{const L=JSON.parse(localStorage.getItem('lapdat3.gcat')||'null');if(Array.isArray(L))setGcat(L)}catch(e){}
+const gcatOf=n=>{const k=norm(n);return GCAT.byName.get(k)||(/^\d+$/.test(k)?GCAT.byId.get(k):null)||null};
+const ruleHit=(r,key,id)=>norm(r.p)===key||(id!=null&&id!==''&&String(r.p).trim()===String(id))||(/^\d+$/.test(String(r.p).trim())&&(GCAT.byId.get(String(r.p).trim())||{}).name&&norm(GCAT.byId.get(String(r.p).trim()).name)===key);
+const gimgOf=n=>(CFG.gimg&&CFG.gimg[norm(n)])||(gcatOf(n)||{}).icon||'';
+function parseGifts(j){
+  const a=(j&&j.data&&j.data.gifts)||(j&&j.gifts)||(Array.isArray(j)?j:(j&&Array.isArray(j.data)?j.data:[]));
+  const out=[];
+  (Array.isArray(a)?a:[]).forEach(g=>{
+    if(!g||typeof g!=='object')return;
+    const name=g.name||g.gift_name||g.giftName,id=g.id!=null?g.id:(g.gift_id!=null?g.gift_id:g.giftId);
+    if(!name||id==null)return;
+    out.push({id:String(id),name:String(name),dia:+(g.diamond_count||g.diamondCount||g.diamonds)||0,icon:pickUrl(g.icon||g.image||g.icon_url||g.giftPictureUrl)||''});
+  });
+  return out;
+}
+async function loadCatalog(){
+  const msg=t=>{$('gmsg').textContent=t};
+  const key=(($('tkey')&&$('tkey').value)||CFG.key||CFG.token||'').trim();
+  msg('⏳ Đang tải danh sách quà…');
+  let list=[],err='';
+  if(key){
+    try{
+      const r=await fetch('https://api.tik.tools/webcast/gift_info',{headers:{'x-api-key':key}});
+      if(r.ok)list=parseGifts(await r.json());else err='tik.tools trả mã '+r.status+(r.status===402||r.status===403?' (gói hiện tại có thể chưa cho tải danh sách quà, cần Pro+)':'');
+    }catch(e){err='trình duyệt không gọi trực tiếp được tik.tools'}
+  }else err='chưa nhập API key tik.tools (ô 3)';
+  if(!list.length){
+    let b=String(($('tts')&&$('tts').value.trim())||CFG.ttsurl||CFG.ws||'').trim();
+    if(b&&!/tik\.tools/i.test(b)){
+      b=b.replace(/^wss:/i,'https:').replace(/^ws:/i,'http:').replace(/[?#].*$/,'').replace(/\/+$/,'');if(!/^https?:/i.test(b))b='https://'+b;
+      try{
+        const tk=($('token')&&$('token').value.trim())||CFG.token;
+        const r=await fetch(b+'/gifts'+(tk?'?token='+encodeURIComponent(tk):''));
+        if(r.ok)list=parseGifts(await r.json());else err+=(err?' · ':'')+'Railway trả mã '+r.status;
+      }catch(e){err+=(err?' · ':'')+'không gọi được Railway'}
+    }
+  }
+  if(!list.length){msg('✖ Không tải được: '+err+'. Vẫn dùng được: quà nào xuất hiện trong live thì game tự lấy ảnh.');return}
+  setGcat(list);try{localStorage.setItem('lapdat3.gcat',JSON.stringify(list))}catch(e){}
+  msg('✔ Đã tải '+list.length+' quà (có tên, ID, xu, ảnh). Gõ tên hoặc ID quà là tự nhận.');
+  renderLegend();renderChips();
+  document.querySelectorAll('#rl .rr').forEach(d=>{const p=d.querySelector('.p');if(p)p.dispatchEvent(new Event('change'))});
+}
 function ruleItem(r){
   const A=ACTION[r.do];if(!A)return null;
   const eff=A.e+' '+A.t;let name,emo,img=r.img||'';
   switch(r.on){
-    case 'gift':name=cap(r.p||'?');emo=CAT_N[norm(r.p)]||'🎁';if(!img)img=gimgOf(r.p);break;
+    case 'gift':name=cap((gcatOf(r.p)||{}).name||r.p||'?');emo=CAT_N[norm(r.p)]||'🎁';if(!img)img=gimgOf(r.p);break;
     case 'coin':name='≥'+r.p+' xu';emo='💰';break;
     case 'like':name=(r.p||50)+' tim';emo='❤️';break;
     case 'follow':name='Follow';emo='➕';break;
@@ -943,7 +997,7 @@ function rawGift(d,who){
   if(prev&&t-prev.t<10000){if(rc>prev.rc)n=rc-prev.rc;else if(rc===prev.rc&&end)n=0}
   if(end)_gl.delete(key);else _gl.set(key,{rc,t});
   if(_gl.size>500)_gl.clear();
-  return n>0?{name,n,img:imgOf(d,g),dia:+(d.diamondCount||d.diamond_count||g.diamondCount||g.diamond_count)||0}:null;
+  return n>0?{name,n,id:d.giftId!=null?d.giftId:d.gift_id,img:imgOf(d,g),dia:+(d.diamondCount||d.diamond_count||g.diamondCount||g.diamond_count)||0}:null;
 }
 function rawLike(d){
   const total=+(d.totalLikeCount||d.total_like_count||d.totalLikes||d.total)||0;
@@ -962,10 +1016,10 @@ function one(m){
   else{const av=avOf(d,u);if(av){AV.set(who,av);if(AV.size>600){const k=AV.keys().next().value;AV.delete(k)}}}
   if(type==='status'){dbg('ℹ '+(m.msg||''));conn(/^(Đã nối)/.test(m.msg||''));return}
   if(type.includes('gift')){
-    if(raw){const g=rawGift(d,who);if(g)gift(g.name,who,Math.min(g.n,99999),g.dia,g.img)}
+    if(raw){const g=rawGift(d,who);if(g)gift(g.name,who,Math.min(g.n,99999),g.dia,g.img,g.id)}
     else{
       const name=d.name||d.giftName||(d.gift&&d.gift.name)||d.gift_name||(d.extendedGiftInfo&&d.extendedGiftInfo.name)||(d.giftDetails&&d.giftDetails.giftName);
-      gift(name,who,Math.min(d.count||d.repeatCount||d.repeat_count||1,99999),+(d.diamonds||d.diamondCount||0)||0,d.img||imgOf(d,{}));
+      gift(name,who,Math.min(d.count||d.repeatCount||d.repeat_count||1,99999),+(d.diamonds||d.diamondCount||0)||0,d.img||imgOf(d,{}),d.id!=null?d.id:d.giftId);
     }
   }else if(type.includes('like')){like(raw?rawLike(d):(d.count||d.likeCount||1),who)}
   else if(type.includes('follow')){social('follow',who)}
@@ -1210,6 +1264,7 @@ function addRule(r){
     d._img=u.replace(/^http:/i,'https:');paint();
   };
   p.addEventListener('input',paint);
+  p.addEventListener('change',()=>{if(k.value!=='gift')return;const c=gcatOf(p.value.trim());if(c){p.value=c.name}paint()});
   const t=document.createElement('button');t.className='b t';t.textContent='▶';t.onclick=()=>{const A=ACTION[a.value];if(A)A.fn('Test')};
   const x=document.createElement('button');x.className='b t';x.textContent='✕';x.onclick=()=>d.remove();
   const sync=()=>{
@@ -1244,10 +1299,20 @@ function renderChips(){
       const u=gimgOf(n);if(u){const i=new Image();i.src=u;b.appendChild(i)}else{const e=CAT_N[norm(n)];if(e)b.appendChild(document.createTextNode(e+' '))}
       b.appendChild(document.createTextNode(label(n)));b.onclick=()=>addGiftRule(n);box.appendChild(b)});
   };
-  mk($('cat'),CATALOG,n=>n);
+  {const q=norm($('gsearch')?$('gsearch').value:'');
+   if(GCAT.list.length){
+     let L=GCAT.list.slice();
+     if(q)L=L.filter(g=>norm(g.name).includes(q)||String(g.id)===q);else L.sort((a,b)=>a.dia-b.dia);
+     L=L.slice(0,30);
+     $('cat').innerHTML='';
+     L.forEach(g=>{const b=document.createElement('button');b.className='b chip';
+       if(g.icon){const i=new Image();i.src=g.icon;i.referrerPolicy='no-referrer';b.appendChild(i)}
+       b.appendChild(document.createTextNode(g.name+' · '+g.dia+' xu'));b.onclick=()=>addGiftRule(g.name);$('cat').appendChild(b)});
+   }else mk($('cat'),CATALOG,n=>n);
+  }
   mk($('seen'),[...seen.keys()].slice(-30),n=>n+(seenDia.get(n)?' · '+seenDia.get(n)+' xu':'')+' ×'+seen.get(n));
   const dl=$('giftlist');dl.innerHTML='';
-  [...new Set([...CATALOG,...[...seen.keys()]])].forEach(n=>{const o=document.createElement('option');o.value=n;dl.appendChild(o)});
+  [...new Set([...CATALOG,...GCAT.list.map(g=>g.name),...[...seen.keys()]])].forEach(n=>{const o=document.createElement('option');o.value=n;dl.appendChild(o)});
 }
 function openSet(){
   $('ws').value=CFG.ws;$('uid').value=CFG.uid;$('token').value=CFG.token;$('tkey').value=CFG.key||'';
@@ -1343,6 +1408,7 @@ function goFull(){
   else alert(HOWFULL);
 }
 const HOWFULL='iPhone không cho web tự ẩn thanh trình duyệt.\nCách full màn hình:\n1) Mở link bằng Safari\n2) Bấm nút Chia sẻ (hình vuông có mũi tên)\n3) Chọn "Thêm vào Màn hình chính"\n4) Mở game từ icon vừa tạo → toàn màn hình, không còn thanh link.';
+$('gsearch').addEventListener('input',()=>renderChips());
 $('mus').onchange=()=>{CFG.music=$('mus').checked;unlock();audioInit();applyMusic()};
 $('vol').oninput=()=>{CFG.vol=+$('vol').value;setVol()};
 let demoT=null;
