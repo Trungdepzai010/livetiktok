@@ -167,7 +167,7 @@ button.p{background:#fe2c55;border-color:#fe2c55}
   <div class="gr" style="margin-top:6px"><span>Im lặng (giây)</span><input id="tsec" type="number"><span>Hô mỗi (tim)</span><input id="lms" type="number"></div>
   <div style="font-size:13px;margin-top:10px;color:#25f4ee">Lời đọc theo hiệu ứng (mỗi dòng: tên = câu đọc)</div>
   <textarea id="asay" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-  <div style="font-size:12px;opacity:.7">Tên hiệu ứng: win+ win+3 win- tnt meteor creeper lava boost slow freeze rain</div>
+  <div style="font-size:12px;opacity:.7">Tên hiệu ứng: win+ win+3 win- tnt meteor creeper zombie skeleton dragon lava boost slow freeze rain</div>
   <div style="font-size:13px;margin-top:10px;color:#25f4ee">Cách đọc tên quà (tên = cách đọc)</div>
   <textarea id="pron" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
   <button class="b" onclick="testVoice()">🗣 Thử giọng</button>
@@ -203,7 +203,7 @@ const COLS=20, ROWS=300, N=COLS*ROWS;
 const COL=[null,[139,90,43],[128,128,128],[240,196,48],[58,62,80],[30,18,52]];       // màu nền ô
 const PCOL=[null,[139,90,43],[135,135,135],[245,205,60],[70,225,215],[120,55,180]];  // màu mảnh vỡ
 const typeForRow=r=>r<60?1:r<120?2:r<180?3:r<240?4:5;
-const DEF_ASAY={'blocks5':'Năm khối gạch nè, xây nhanh lên!','reset':'Reset! Làm lại từ đầu nào cả nhà!','win+':'Cộng một win! Tháp lên nào!','win+3':'Ba win luôn! Đại gia đây rồi!','win-':'Ối! Trừ một win, khổ thân tui quá!','tnt':'Bom! Bùm bùm bùm!','meteor':'Mưa bom rồi, chạy đi chạy đi!','creeper':'Creeper tới rồi, xì xì xì, coi chừng nổ!','lava':'Dung nham, nóng quá nóng quá!','boost':'Tăng tốc, bay như gió!','slow':'Chậm lại nào, từ từ thôi!','freeze':'Đóng băng, lạnh cóng luôn!','rain':'Mưa gạch, một trăm khối đổ xuống!'};
+const DEF_ASAY={'blocks5':'Năm khối gạch nè, xây nhanh lên!','reset':'Reset! Làm lại từ đầu nào cả nhà!','win+':'Cộng một win! Tháp lên nào!','win+3':'Ba win luôn! Đại gia đây rồi!','win-':'Ối! Trừ một win, khổ thân tui quá!','tnt':'Bom! Bùm bùm bùm!','meteor':'Mưa bom rồi, chạy đi chạy đi!','creeper':'Creeper tới rồi, xì xì xì, coi chừng nổ!','zombie':'Zombie tới rồi, để tui đập nó!','skeleton':'Xương sọ bắn tên kìa, né né né!','dragon':'Rồng Ender xuất hiện! Trời ơi, cứu tui với!','lava':'Dung nham, nóng quá nóng quá!','boost':'Tăng tốc, bay như gió!','slow':'Chậm lại nào, từ từ thôi!','freeze':'Đóng băng, lạnh cóng luôn!','rain':'Mưa gạch, một trăm khối đổ xuống!'};
 const DEF_PRON={'rose':'hoa hồng','tiktok':'tích tốc','gg':'gi gi','heart me':'tim cho tui','finger heart':'tim ngón tay','doughnut':'bánh đô nát','hand hearts':'tay ôm trái tim','perfume':'nước hoa','love you':'yêu bạn','galaxy':'thiên hà','lion':'sư tử','universe':'vũ trụ','corgi':'chó corgi','money gun':'súng bắn tiền','swan':'thiên nga','train':'tàu hoả','sports car':'siêu xe','tnt':'bom'};
 const DEF_REPLIES=`hi, hello, helo, alo, xin chao, chao, chao ban = Chào {ten} nha! | Hi {ten}, chào mừng bạn tới live của tui! | {ten} ơi, chào bạn, ở lại chơi với tui nha!
 dep, xinh, dep trai, de thuong, cute = Cảm ơn {ten} khen nha, bạn cũng đẹp lắm! | Hihi, {ten} khéo nói quá!
@@ -342,7 +342,7 @@ function mineBlock(x,y){ // vướng khối lơ lửng → nhân vật tự đà
   const c0=Math.floor(x-BW),c1=Math.floor(x+BW),r0=Math.floor(y+.02),r1=Math.floor(y+HGT-.02);
   let bi=-1,bd=1e9;
   for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(solid(r,c)){const d=Math.abs(c+.5-P.x)+Math.abs(r+.5-(P.y+1));if(d<bd){bd=d;bi=r*COLS+c}}
-  if(bi>=0){chunks(bi%COLS+.5,((bi/COLS)|0)+.5,grid[bi]);kill(bi);P.swing=1;P.mineCd=.2}
+  if(bi>=0){chunks(bi%COLS+.5,((bi/COLS)|0)+.5,grid[bi]);const bc=bi%COLS,br=(bi/COLS)|0;kill(bi);settle(bc,bc,br);P.swing=1;P.mineCd=.2}
 }
 function mineUnder(G){ // kẹt trên bệ lơ lửng cao hơn mục tiêu → đào xuống chân (như Minecraft)
   if(P.mineCd>0)return;
@@ -369,40 +369,81 @@ function emote(e,t){P.emo=e;P.emoT=P.emoL=t}
 function npcWave(){if(CFG.npcAI===false||P.stun>0||P.wave>0||clock<P.waveCd||over)return;P.wave=1.25;P.waveCd=clock+5;emote('👋',1.25)}
 function npcCheer(){if(CFG.npcAI===false||P.stun>0||over)return;P.cheer=.9;emote('🎉',.9);if(P.on){P.vy=JUMP*.75;P.on=false}}
 function npcSad(){if(CFG.npcAI===false||P.stun>0||over)return;emote('😢',1.3)}
-let dangerWait=false;
-function dangerDir(){ // NPC thấy TNT/creeper sắp nổ → chạy ra xa (có người né được, có người không kịp)
-  let dir=0,best=0;dangerWait=false;
+
+let dangerWait=false,fleeX=null,fleeUntil=0,fleeBad=false;
+function threats(){ // gom mọi mối nguy: vị trí nổ DỰ ĐOÁN, thời gian còn lại, bán kính an toàn
+  const L=[];
   for(const e of ents){
     if(e.k==='tnt'){
-      if(e.seen===undefined)e.seen=Math.random()<.6?clock+.25+Math.random()*.3:1e9;
+      if(e.seen===undefined)e.seen=clock+.08+Math.random()*.12;
       if(clock<e.seen)continue;
-      const dx=P.x-e.x,ay=e.land?Math.abs(e.y-P.y):0;
-      if(Math.abs(dx)<5.4&&ay<6&&(e.land||e.y<P.y+9)){const sc=5.4-Math.abs(dx);if(sc>best){best=sc;dir=dx>=0?1:-1}}
-      else if(Math.abs(dx)<9&&ay<8)dangerWait=true;
-    }else if(e.hiss){
-      const dx=P.x-e.x;
-      if(Math.abs(dx)<7.8&&Math.abs(e.y-P.y)<6){const sc=7.8-Math.abs(dx);if(sc>best){best=sc;dir=dx>=0?1:-1}}
-      else if(Math.abs(dx)<11)dangerWait=true;
+      let t,y=e.y;
+      if(e.chain||e.land)t=e.fuse;
+      else{const ly=colTop(e.x),h=Math.max(0,e.y-ly);t=(e.vy+Math.sqrt(e.vy*e.vy+60*h))/30+e.fuse;y=ly}
+      L.push({x:e.x,y:y+.5,t:Math.max(0,t),R:6.2});
+    }else if(e.k==='creeper'&&e.hiss){
+      if(e.seen===undefined)e.seen=clock+.1+Math.random()*.15;
+      if(clock<e.seen)continue;
+      L.push({x:e.x,y:e.y+.8,t:Math.max(0,1.3-e.ht),R:8.2});
+    }else if(e.k==='fire'){
+      L.push({x:e.tx,y:e.ty,t:Math.hypot(e.tx-e.x,e.ty-e.y)/e.sp,R:5.2});
+    }else if(e.k==='fb'&&e.y>P.y+HGT-.3&&e.y-P.y<10&&Math.abs(e.x-P.x)<1.6){
+      L.push({x:e.x,y:e.y,t:.5,R:1.2,hx:true});
     }
   }
-  return dir;
+  return L;
 }
+const tdist=(t,x)=>t.hx?Math.abs(x-t.x):Math.hypot(x-t.x,P.y+.9-t.y);
+const inZone=(L,x)=>L.some(t=>tdist(t,x)<t.R);
+function pathRisk(L,a,b){const n=Math.max(1,Math.ceil(Math.abs(b-a)/.5));for(let k=0;k<=n;k++)if(inZone(L,a+(b-a)*k/n))return true;return false}
+function planFlee(L){ // chọn điểm an toàn GẦN NHẤT mà chạy kịp; không có thì chạy xa nhất có thể
+  dangerWait=false;fleeBad=false;
+  if(!L.length)return null;
+  let tmin=9,hot=false;
+  for(const t of L)if(tdist(t,P.x)<t.R){hot=true;tmin=Math.min(tmin,t.t)}
+  if(!hot)return null;
+  const lim=11*Math.max(tmin,.4)+.6;
+  let bx=null,bs=-1e9;
+  for(let x=.6;x<=COLS-.6;x+=.4){
+    const tr=Math.abs(x-P.x);if(tr>lim)continue;
+    let m=1e9;for(const t of L)m=Math.min(m,tdist(t,x)-t.R);
+    let sc=m>=0?1000-tr*10+Math.min(m,2):m*10-tr*.5;
+    if(fleeX!==null&&clock<fleeUntil&&Math.abs(x-fleeX)<.5)sc+=3;
+    if(sc>bs){bs=sc;bx=x}
+  }
+  if(bx!==null){fleeX=bx;fleeUntil=clock+.4;fleeBad=bs<900}
+  return bx;
+}
+const smartOn=()=>CFG.npcAI!==false;
 function stepChar(dt,frozen){
   P.stun=Math.max(0,P.stun-dt);P.wave=Math.max(0,P.wave-dt);P.cheer=Math.max(0,P.cheer-dt);P.emoT=Math.max(0,P.emoT-dt);
   const st=P.stun>0,smart=CFG.npcAI!==false;
-  const flee=(!frozen&&!over&&!st&&smart)?dangerDir():0;
-  if(flee&&P.emoT<=0)emote('❗',.8);
+  const L=(!frozen&&!over&&!st&&smart)?threats():[];
+  const fx=L.length?planFlee(L):(dangerWait=false,null),flee=fx!==null;
+  if(flee){P.fleeT=clock;if(P.emoT<=0)emote(fleeBad?'😱':'❗',.8)}
   const rate=CFG.rate*(clock<boostUntil?5:1)*(clock<slowUntil?.25:1),vmax=Math.min(30,6+rate*1.1);
-  const T=(frozen||over||st||flee||P.wave>0||(smart&&dangerWait))?null:pickTarget();let want=0,G=null;
+  let T=(frozen||over||st||flee||P.wave>0)?null:pickTarget();let want=0,G=null;
+  const mob=(smart&&!st&&!frozen&&!over&&!flee&&P.wave<=0)?pickMob():null;
+  if(mob)T=null;
+  if(T&&L.length&&pathRisk(L,P.x,goalFor(T).x)){T=null;dangerWait=true} // đường tới chỗ làm nằm trong vùng nổ → đứng đợi
   if(T){
     G=goalFor(T);
+    if(G.kind==='pillar'&&P.on&&P.y>=T.r-.3&&!overlapCell(T.r,T.c)&&Math.hypot(T.c+.5-P.x,T.r+.5-(P.y+1))<=REACH-.5)G={x:P.x,lvl:G.lvl,kind:'reach'}; // trong tầm với → đứng yên đặt khối, không cần đi/nhảy
     const dxc=T.c+.5-P.x;if(Math.abs(dxc)>.4)P.face=dxc>0?1:-1;
     const dx=G.x-P.x;if(Math.abs(dx)>.06)want=Math.sign(dx)*Math.min(vmax,Math.abs(dx)*12);
     if(P.on&&G.lvl<P.y-1.2){const dd=dropDir();if(dd){want=dd*Math.min(vmax,9);P.face=dd}}
   }else if(!frozen&&P.on&&clock>=P.jumpAt){ // ăn mừng khi xong tháp
     if(filled>=N){P.vy=JUMP*.85;P.on=false;P.jumpAt=clock+.75;for(let k=0;k<6;k++)spark(P.x,P.y+1,'#ffd23f')}
   }
-  if(flee){want=flee*Math.min(vmax,9);P.face=flee}
+  if(mob){
+    const dx=mob.x-P.x,ad=Math.abs(dx);P.face=dx>=0?1:-1;
+    want=ad>1.6?Math.sign(dx)*Math.min(10,ad*6+2):0;
+    if(P.on&&mob.k==='dragon'&&mob.y>P.y+2.2&&ad<3&&clock>=(P.jmpCd||0)){P.vy=JUMP;P.on=false;P.jmpCd=clock+.6}
+  }
+  if(flee){
+    const dx=fx-P.x;want=Math.abs(dx)<.12?0:Math.sign(dx)*Math.min(11,Math.abs(dx)*14+2);if(Math.abs(dx)>.3)P.face=dx>0?1:-1;
+    if(fleeBad&&P.on&&Math.abs(dx)<.3&&P.fjCd!==Math.floor(clock*2)){P.fjCd=Math.floor(clock*2);P.vy=JUMP*.9;P.on=false} // bị dồn góc → nhảy lên
+  }
   if(st)P.vx*=Math.exp(-(P.on?4.5:.4)*dt);
   else P.vx+=(want-P.vx)*Math.min(1,dt*(P.on?18:7));
   if(frozen)P.vx=0;
@@ -437,6 +478,20 @@ function stepChar(dt,frozen){
   else if(st)P.rot+=P.rotv*dt;
   else P.rot*=Math.exp(-8*dt);
   if(P.on)P.walk+=Math.abs(P.vx)*dt*.2;
+  // chém mob trong tầm
+  if(mob&&clock>=(P.hitCd||0)){
+    const dx=mob.x-P.x,dy=(mob.k==='dragon'?mob.y:mob.y+.9)-(P.y+.9);
+    if(Math.hypot(dx,dy)<(mob.k==='dragon'?3.3:2.1)){P.hitCd=clock+.4;P.swing=1;hitMob(mob,mob.k==='dragon'?2:1,dx>=0?1:-1)}
+  }
+  // nhảy né mũi tên
+  if(smart&&P.on&&!st&&clock>=(P.jmpCd||0))for(const e of ents)if(e.k==='arrow'&&Math.abs(e.x-P.x)<4.2&&((e.vx>0)===(P.x>e.x))&&Math.abs(e.y-(P.y+.9))<1.1){P.vy=JUMP;P.on=false;P.jmpCd=clock+.5;break}
+  // đánh lùi creeper đang tới gần (tối đa 2 lần/con)
+  if(smart&&!st&&!frozen&&!over&&clock>=(P.atkCd||0)){
+    for(const e of ents)if(e.k==='creeper'&&!e.hiss&&(e.hits||0)<2&&Math.abs(e.x-P.x)<3.7&&Math.abs(e.y-P.y)<2){
+      const dr=e.x>=P.x?1:-1;P.face=dr;P.swing=1;P.atkCd=clock+1.1;e.hits=(e.hits||0)+1;e.x=clamp(e.x+dr*3.3,.5,COLS-.5);e.t+=.5;
+      emote('⚔️',.6);for(let k=0;k<6;k++)spark(e.x-dr*.6,e.y+1,'#fff');break;
+    }
+  }
   // đặt khối
   P.cd-=dt;P.swing=Math.max(0,P.swing-dt*6);
   if(T&&!st){
@@ -457,6 +512,103 @@ function stepChar(dt,frozen){
 }
 
 /* ============ THỰC THỂ: TNT, CREEPER ============ */
+/* ============ MOB: ZOMBIE / SKELETON / ENDER DRAGON ============ */
+const MOBHP={zombie:3,skeleton:2,dragon:14},isMob=e=>(e.k==='zombie'||e.k==='skeleton'||e.k==='dragon')&&!e.dead;
+function spawnMob(k){
+  if(topRow()<0)return false;
+  const n=ents.filter(e=>e.k===k&&!e.dead).length;
+  if(n>=(k==='zombie'?8:k==='skeleton'?6:2))return false;
+  const fromL=P.x>COLS/2?true:false;
+  if(k==='dragon'){const l=Math.random()<.5;ents.push({k,x:l?-8:COLS+8,y:P.y+15,hp:MOBHP.dragon,mhp:MOBHP.dragon,face:l?1:-1,mode:'circle',mt:0,fireCd:2.2,hurt:0,stun:0,t:0,seen:0});return true}
+  const x=fromL?1.5+Math.random()*3:COLS-1.5-Math.random()*3;
+  ents.push({k,x,y:colTop(x)+6,vy:0,on:false,hp:MOBHP[k],mhp:MOBHP[k],face:fromL?1:-1,hurt:0,stun:0,kv:0,t:0,walk:0,cd:1.5+Math.random()*1.5,atk:0});
+  return true;
+}
+function mobFall(e,dt){
+  e.vy=Math.max(-30,(e.vy||0)-GRAV*dt);e.y+=e.vy*dt;const top=colTop(e.x);
+  if(e.y<=top){e.y=top;e.vy=0;e.on=true}else e.on=false;
+}
+function mobMove(e,dx){
+  const nx=clamp(e.x+dx,.5,COLS-.5),t=colTop(nx);
+  if(t>e.y+1.3)return false;
+  if(t>e.y+.3&&e.on){e.vy=JUMP;e.on=false}
+  e.x=nx;e.walk+=Math.abs(dx)*1.6;return true;
+}
+function hurtNPC(fx,kb,sd){
+  if(over||clock<(P.inv||0))return;
+  P.inv=clock+(sd>.35?1:.7);const dr=P.x>=fx?1:-1;
+  P.vx=dr*kb;P.vy=Math.max(P.vy,6);P.on=false;P.stun=Math.max(P.stun,sd);P.rotv=-dr*8;P.wave=0;P.cheer=0;
+  emote('💢',.5);shake=Math.max(shake,.15);for(let k=0;k<6;k++)spark(P.x,P.y+1,'#ff4040');sfx('hit');
+}
+function hitMob(e,dmg,dir){
+  if(e.dead)return;
+  e.hp-=dmg;e.hurt=.25;sfx('hit');
+  for(let k=0;k<7;k++)spark(e.x,e.y+(e.k==='dragon'?0:1),e.k==='dragon'?'#d36bff':'#ff4040');
+  if(e.k!=='dragon'){e.stun=.35;e.kv=dir*10;e.vy=4;e.on=false}
+  if(e.hp<=0){
+    e.dead=true;
+    if(e.k==='dragon'){
+      rings.push({x:e.x,y:e.y,r:.3,max:8,l:.7,L:.7});for(let k=0;k<40;k++)spark(e.x,e.y,Math.random()<.5?'#d36bff':'#fff');
+      confetti(60);flash();shake=Math.max(shake,.8);ftext('🐉 ĐÃ HẠ RỒNG!','#ffd23f');feed('🐉 NPC hạ gục Rồng Ender! +25 khối');bonusQ+=25;npcCheer();say('Hạ được con rồng rồi! Quá đã luôn!',2);
+    }else{
+      poof(e.x,e.y,10);for(let k=0;k<8;k++)spark(e.x,e.y+1,e.k==='zombie'?'#6fcf55':'#e6e6e6');
+      const g=e.k==='zombie'?2:3;bonusQ+=g;if(Math.random()<.5)npcCheer();
+    }
+  }
+}
+function pickMob(){
+  let b=null,bd=1e9;
+  for(const e of ents){
+    if(!isMob(e))continue;
+    if(e.k==='dragon'&&!((e.mode==='strafe'||e.mode==='dive')&&e.y<P.y+6))continue;
+    const dx=Math.abs(e.x-P.x),dy=Math.abs(e.y-P.y);
+    if(dx>11||(e.k!=='dragon'&&dy>5))continue;
+    const d=dx+dy*.5;if(d<bd){bd=d;b=e}
+  }
+  return b;
+}
+function shootArrow(e){
+  const x=e.x+e.face*.6,y=e.y+1.2,tx=P.x,ty=P.y+1,t=Math.max(.15,Math.abs(tx-x)/13);
+  ents.push({k:'arrow',x,y,vx:(tx>=x?1:-1)*13,vy:(ty-y)/t+10*t});sfx('arrow');
+}
+function shootFire(e){
+  const tx=P.x,ty=P.y+1,d=Math.hypot(tx-e.x,ty-e.y);
+  ents.push({k:'fire',x:e.x+e.face*2.2,y:e.y-.4,tx,ty,sp:10,t0:d/10});sfx('creeper');
+}
+function stepMob(e,dt){
+  e.hurt=Math.max(0,e.hurt-dt);
+  if(e.k==='dragon'){
+    e.mt+=dt;e.fireCd-=dt;e.t+=dt;const ox=e.x;
+    if(e.stun>0)e.stun-=dt;
+    if(e.mode==='circle'){
+      const ty=P.y+9+Math.sin(e.t*1.7)*1.6,tx=COLS/2+Math.sin(e.t*.9)*COLS*.62;
+      e.x+=(tx-e.x)*Math.min(1,dt*1.5);e.y+=(ty-e.y)*Math.min(1,dt*2.2);
+      if(e.fireCd<=0&&e.y-P.y>3&&e.x>-1&&e.x<COLS+1){e.fireCd=3.2+Math.random()*1.5;shootFire(e)}
+      if(e.mt>6.5){e.mode='dive';e.mt=0}
+    }else if(e.mode==='dive'){
+      const tx=P.x,ty=P.y+1.3,d=Math.hypot(tx-e.x,ty-e.y),sp=14*dt;
+      if(d<1.6){e.mode='strafe';e.mt=0}else{e.x+=(tx-e.x)/d*sp;e.y+=(ty-e.y)/d*sp}
+      if(e.mt>4){e.mode='circle';e.mt=0}
+    }else{ // strafe: bay quanh NPC để NPC đánh được
+      e.x+=((P.x+Math.sin(e.mt*3)*3.4)-e.x)*Math.min(1,dt*5);e.y+=((P.y+1.3+Math.sin(e.mt*5)*.6)-e.y)*Math.min(1,dt*6);
+      if(Math.hypot(P.x-e.x,P.y+.9-e.y)<1.7&&clock>=(e.atk||0)){e.atk=clock+1.3;hurtNPC(e.x,8,.4)}
+      if(e.mt>2.8){e.mode='circle';e.mt=0}
+    }
+    if(Math.abs(e.x-ox)>.001)e.face=e.x>ox?1:-1;
+    return;
+  }
+  const d=P.x-e.x,ad=Math.abs(d);
+  if(e.stun>0){e.stun-=dt;e.x=clamp(e.x+e.kv*dt,.5,COLS-.5);e.kv*=Math.exp(-6*dt);mobFall(e,dt);return}
+  e.face=d>=0?1:-1;
+  if(e.k==='zombie'){
+    if(ad>1.0)mobMove(e,e.face*1.7*dt);
+    else if(Math.abs(P.y-e.y)<1.7&&clock>=e.atk){e.atk=clock+1.2;hurtNPC(e.x,7,.4)}
+  }else{
+    if(ad<4.5)mobMove(e,-e.face*2.1*dt);else if(ad>8)mobMove(e,e.face*1.6*dt);
+    e.cd-=dt;if(e.cd<=0&&ad<13&&ad>1.5){e.cd=2.2+Math.random();shootArrow(e)}
+  }
+  mobFall(e,dt);
+}
 function spawnTNT(){ents.push({k:'tnt',x:1.5+Math.random()*(COLS-3),y:cam+(V.vis||40)+3,vy:0,land:false,fuse:1.1})}
 function spawnCreeper(){ents.push({k:'creeper',x:1+Math.random()*(COLS-2),y:colTop(Math.random()*COLS)+4,face:1,t:0,walk:0,hiss:false,ht:0})}
 function destroy(x,y,rad){
@@ -470,28 +622,72 @@ function destroy(x,y,rad){
   return n;
 }
 function explode(x,y,rad){
-  destroy(x,y,rad);
+  destroy(x,y,rad);settle(0,COLS-1,Math.max(0,Math.floor(y-rad-3)));
   rings.push({x,y,r:.3,max:rad+1.5,l:.45,L:.45});
   for(let k=0;k<18;k++)smoke(x+(Math.random()-.5)*rad,y+(Math.random()-.5)*rad,1,1);
   for(let k=0;k<26;k++)spark(x,y,Math.random()<.5?'#ffb300':'#ff5a1f');
   shake=Math.max(shake,.45+rad*.05);flash();
   const dx=P.x-x,dy=P.y+.9-y,d=Math.hypot(dx,dy)||.01;
+  if(d>=rad+2.2&&P.stun<=0&&(P.fleeT||-9)>clock-2)emote('😎',1.2); // né được!
   if(d<rad+3.5){
     const f=1-d/(rad+3.5);
     P.vx=clamp(P.vx+dx/d*(8+16*f),-24,24);P.vy=Math.max(P.vy,Math.abs(dy/d)*8*f+11*f);P.on=false;
     if(d<rad+2.2){const g=1-d/(rad+2.2);P.stun=Math.max(P.stun,.6+1.7*g);P.rotv=(dx>=0?-1:1)*(8+9*g);P.wave=0;P.cheer=0;emote('💫',P.stun)}
     shake=Math.max(shake,.4+f*.5);
   }
+  for(const e of ents.slice()){if(isMob(e)){const dm=Math.hypot(e.x-x,(e.k==='dragon'?e.y:e.y+.9)-y);if(dm<rad+1.6)hitMob(e,e.k==='dragon'?4:99,e.x>=x?1:-1)}}
   for(const e of ents){ // phản ứng dây chuyền: TNT gần đó bị hất lên và nổ sớm, creeper bị kích
     const ex=e.x-x,ey=(e.y||0)-y,dd=Math.hypot(ex,ey);
     if(dd>rad+1.8||dd<.01)continue;
     if(e.k==='tnt'){e.chain=true;e.fuse=Math.min(e.fuse,.12+Math.random()*.28);e.land=false;e.vy=5+4*(1-dd/(rad+1.8));e.x=clamp(e.x+ex/dd*1.2,.5,COLS-.5)}
-    else if(!e.hiss){e.hiss=true;e.ht=Math.max(e.ht||0,.9)}
+    else if(e.k==='creeper'&&!e.hiss){e.hiss=true;e.ht=Math.max(e.ht||0,.9)}
+  }
+}
+function settle(c0,c1,r0){ // trọng lực: khối mất chỗ dựa sẽ RƠI xuống như cát
+  for(let c=c0;c<=c1;c++){
+    let gap=false;
+    for(let r=r0;r<ROWS;r++){
+      const i=r*COLS+c;
+      if(!grid[i]){if(r>=r0)gap=true;continue}
+      if(gap){ents.push({k:'fb',x:c+.5,c,y:r,vy:0,v:grid[i],vr:((r*7+c*3)&3)});kill(i)}
+    }
   }
 }
 function stepEnts(dt){
   for(let i=ents.length-1;i>=0;i--){
     const e=ents[i];
+    if(e.dead){ents.splice(i,1);continue}
+    if(e.k==='zombie'||e.k==='skeleton'||e.k==='dragon'){stepMob(e,dt);continue}
+    if(e.k==='arrow'){
+      e.vy-=20*dt;e.x+=e.vx*dt;e.y+=e.vy*dt;
+      if(Math.abs(e.x-P.x)<.55&&e.y>P.y&&e.y<P.y+HGT&&P.stun<=0){hurtNPC(e.x,4,.3);ents.splice(i,1)}
+      else if(colTop(e.x)>e.y||e.x<-3||e.x>COLS+3||e.y<-2){if(e.x>=0&&e.x<=COLS)for(let k=0;k<3;k++)spark(e.x,e.y,'#d8c9a0');ents.splice(i,1)}
+      continue;
+    }
+    if(e.k==='fire'){
+      const d=Math.hypot(e.tx-e.x,e.ty-e.y),sp=e.sp*dt;
+      if(d<=sp+.2){ents.splice(i,1);explode(e.tx,e.ty,2.6);continue}
+      e.x+=(e.tx-e.x)/d*sp;e.y+=(e.ty-e.y)/d*sp;
+      if(Math.random()<.5)parts.push({k:'sq',x:e.x,y:e.y,vx:(Math.random()-.5)*2,vy:(Math.random()-.5)*2,l:.3,L:.3,s:.25+Math.random()*.2,c:Math.random()<.5?'#c55bff':'#ff8a2f'});
+      if(colTop(e.x)>e.y-.1&&e.x>=0&&e.x<=COLS){ents.splice(i,1);explode(e.x,e.y,2.6)}
+      continue;
+    }
+    if(e.k==='fb'){
+      e.vy=Math.max(-38,e.vy-GRAV*dt);e.y+=e.vy*dt;
+      const top=colTop(e.c);
+      if(e.y<=top){
+        ents.splice(i,1);const r=top;if(r>=ROWS)continue;
+        if(overlapCell(r,e.c)){ // rơi trúng đầu NPC
+          if(smartOn()&&e.vy<-5){P.stun=Math.max(P.stun,.5);P.rotv=(P.x>=e.x?-1:1)*6;emote('💫',.5);shake=Math.max(shake,.18)}
+          P.y=r+1;P.vy=Math.max(P.vy,0);P.on=true;
+        }
+        put(r*COLS+e.c);dust(e.c+.5,r+1);if(e.vy<-8)shake=Math.max(shake,.08);
+      }
+      continue;
+    }
+    if(e.k==='tnt'&&!e.land&&e.vy<-3&&Math.abs(e.x-P.x)<.7&&e.y>P.y+HGT-.5&&e.y<P.y+HGT+.9&&!e.bonk){ // TNT rơi trúng đầu → nảy ra
+      e.bonk=true;e.vy=4;e.x=clamp(e.x+(e.x>=P.x?1:-1)*1.3,.5,COLS-.5);P.stun=Math.max(P.stun,.4);P.rotv=(Math.random()<.5?-1:1)*7;emote('💫',.4);shake=Math.max(shake,.15);
+    }
     if(e.k==='tnt'){
       if(e.chain){e.fuse-=dt;if(e.fuse<=0){ents.splice(i,1);explode(e.x,e.y+.5,3.6);continue}}
       if(!e.land){e.vy=Math.max(-30,e.vy-30*dt);e.y+=e.vy*dt;const s=colTop(e.x);if(e.y<=s){e.y=s;e.land=true;e.vy=0;dust(e.x,s)}}
@@ -528,7 +724,7 @@ function updFx(dt){
 }
 
 /* ============ LUẬT CHƠI ============ */
-function setWins(n){const o=wins;wins=n;if(wins>=CFG.goalw&&!over){over=true;$('end').classList.add('show');say('Đủ win rồi! Cảm ơn cả nhà, tui tắt live đây, hẹn gặp lại nha!',2)}else winSay(o,n)} // cho phép âm
+function setWins(n){const o=wins;wins=n;if(wins>=CFG.goalw&&!over){over=true;$('end').classList.add('show');releaseAwake();say('Đủ win rồi! Cảm ơn cả nhà, tui tắt live đây, hẹn gặp lại nha!',2)}else winSay(o,n)} // cho phép âm
 function clearTower(){grid.fill(0);rowCnt.fill(0);filled=0;lowRow=0;pops.clear();ents=[];tasks=[];holdT=0;bonusQ=0}
 function winTower(){
   confetti(90);flash();
@@ -560,6 +756,9 @@ const ACTION={
  'tnt':{e:'💣',t:'TNT',fn:w=>{if(topRow()<0)return;spawnTNT();ftext('💣 TNT!','#ff7a2f');feed(`💣 ${w} thả TNT!`)}},
  'meteor':{e:'☄️',t:'Mưa TNT',fn:w=>{if(topRow()<0)return;for(let k=0;k<5;k++)later(k*.55,spawnTNT);ftext('☄️ MƯA TNT!','#ff7a2f');feed(`☄️ ${w} gọi mưa TNT!`)}},
  'creeper':{e:'💚',t:'Creeper',fn:w=>{if(topRow()<0)return;spawnCreeper();ftext('💚 CREEPER!','#7CFC00');feed(`💚 ${w} thả Creeper!`)}},
+ 'zombie':{e:'🧟',t:'Zombie',fn:w=>{if(spawnMob('zombie')){ftext('🧟 ZOMBIE!','#6fcf55');feed(`🧟 ${w} thả Zombie!`)}else feed('🧟 đủ zombie rồi')}},
+ 'skeleton':{e:'🦴',t:'Skeleton',fn:w=>{if(spawnMob('skeleton')){ftext('🦴 SKELETON!','#e6e6e6');feed(`🦴 ${w} thả Skeleton!`)}else feed('🦴 đủ skeleton rồi')}},
+ 'dragon':{e:'🐉',t:'Ender Dragon',fn:w=>{if(spawnMob('dragon')){ftext('🐉 ENDER DRAGON!','#d36bff');feed(`🐉 ${w} triệu hồi Rồng!`);shake=Math.max(shake,.4)}else feed('🐉 rồng đang bay rồi')}},
  'lava':{e:'🔥',t:'Lava',fn:w=>{
    const tr=topRow();if(tr<0)return;
    for(let k=0;k<4;k++){const r=tr-k;if(r<0)break;later(k*.2,()=>{for(let c=0;c<COLS;c++){const i=r*COLS+c,v=grid[i];if(v){for(let q=0;q<2;q++)spark(c+.5,r+.5,'#ff7a1f');chunks(c+.5,r+.5,v);kill(i)}}shake=Math.max(shake,.3)})}
@@ -830,6 +1029,11 @@ function sfx(k){
     case 'win-':tone(440,t,.5,'sawtooth',.14,D,110);break;
     case 'tnt':case 'meteor':noise(t,.6,.5,D,500);tone(120,t,.5,'sine',.4,D,40);break;
     case 'creeper':noise(t,.7,.25,D,3000,'highpass');break;
+    case 'zombie':tone(110,t,.5,'sawtooth',.14,D,70);tone(95,t+.15,.4,'sawtooth',.1,D,60);break;
+    case 'skeleton':for(let i=0;i<4;i++)tone(900+i*70,t+i*.05,.04,'square',.08,D);break;
+    case 'dragon':tone(90,t,1.2,'sawtooth',.2,D,40);noise(t,1,.3,D,400);tone(60,t+.2,1,'square',.15,D,30);break;
+    case 'hit':noise(t,.1,.25,D,1800,'highpass');tone(200,t,.1,'square',.1,D,80);break;
+    case 'arrow':tone(1400,t,.12,'triangle',.06,D,500);break;
     case 'lava':noise(t,.9,.4,D,300);break;
     case 'boost':tone(300,t,.4,'square',.1,D,1200);break;
     case 'slow':tone(600,t,.5,'square',.1,D,150);break;
@@ -853,6 +1057,27 @@ function unlock(){
   }else if(AC&&AC.state!=='running'){try{AC.resume()}catch(e){}}
 }
 ['pointerdown','touchend','click'].forEach(e=>addEventListener(e,unlock,{passive:true}));
+/* ===== Giữ sáng màn hình khi đang chơi (như xem YouTube); đủ win → nhả ra cho máy tự tắt màn ===== */
+let wl=null,nsVid=null;
+function nsEl(){
+  if(nsVid)return nsVid;
+  nsVid=document.createElement('video');nsVid.setAttribute('playsinline','');nsVid.setAttribute('muted','');nsVid.muted=true;nsVid.loop=true;
+  nsVid.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
+  nsVid.src='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMwbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlp0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAHSbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABfW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAT1zdGJsAAAAvXN0c2QAAAAAAAAAAQAAAK1hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAM2F2Y0MBZAAK/+EAGGdkAAqs2UQmwEQAAAMABAAAAwAQPEiWWAEABGjvvLD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAF5gAABeYAAAAGHN0dHMAAAAAAAAAAQAAAAIAACAAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAIAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAALlAAAADgAAABRzdGNvAAAAAAAAAAEAAANgAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2MC4xNi4xMDAAAAAIZnJlZQAAAvttZGF0AAACtwYF//+z3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTEgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDMgbWU9aGV4IHN1Ym1lPTIgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MCBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTAgOHg4ZGN0PTEgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9MCB0aHJlYWRzPTIgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIHN0aXRjaGFibGU9MSBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MyBiX3B5cmFtaWQ9MiBiX2FkYXB0PTEgYl9iaWFzPTAgZGlyZWN0PTEgd2VpZ2h0Yj0xIG9wZW5fZ29wPTAgd2VpZ2h0cD0xIGtleWludD0yNTAga2V5aW50X21pbj0yIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9MTAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAAAJmWIhAAX/+j/wlU/u8DdcE//vfJ/rKul/p0bkW1oQqpsiwPkctrBAAAACkGaIRiCv/61K+8=';document.body.appendChild(nsVid);return nsVid;
+}
+async function keepAwake(){
+  if(over){releaseAwake();return}
+  try{if(navigator.wakeLock&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){wl=null}
+  try{const v=nsEl();if(v.paused)v.play().catch(()=>{})}catch(e){}
+}
+function releaseAwake(){
+  try{if(wl){wl.release();wl=null}}catch(e){}
+  try{if(nsVid&&!nsVid.paused)nsVid.pause()}catch(e){}
+}
+['pointerdown','touchend','click'].forEach(e=>addEventListener(e,()=>{if(!over)keepAwake()},{passive:true}));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!over)keepAwake()});
+setInterval(()=>{if(over)releaseAwake();else if(!wl||(nsVid&&nsVid.paused&&_unl))keepAwake()},3000);
+
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&AC&&AC.state!=='running'){try{AC.resume()}catch(e){}}});
 
 /* ============ GIỌNG ĐỌC + TƯƠNG TÁC ============ */
@@ -1026,7 +1251,7 @@ function renderTop(){
 }
 try{const o=JSON.parse(localStorage.getItem('lapdat3.top')||'null');if(o&&Date.now()-(o.t||0)<600000){Object.keys(o.a||{}).forEach(k=>AV.set(k,o.a[k]));(o.g||[]).forEach(([k,v])=>tops.set(k,v));(o.l||[]).forEach(([k,v])=>likeTop.set(k,v))}}catch(e){}
 /* nhắc cách chơi khi im lặng */
-const TIPH={'blocks5':'xây thêm năm khối miễn phí','reset':'reset lại trò chơi từ đầu','win+':'cộng một win cho tui','win+3':'cộng ba win luôn','win-':'trừ win tui, ác quá','tnt':'thả bom phá tháp','meteor':'đổ mưa bom xuống tháp','creeper':'thả creeper rượt tui','lava':'đổ dung nham lên tháp','boost':'cho tui chạy nhanh như gió','slow':'bắt tui đi chậm lại','freeze':'đóng băng tui luôn','rain':'mưa gạch xây tháp giùm tui'};
+const TIPH={'blocks5':'xây thêm năm khối miễn phí','reset':'reset lại trò chơi từ đầu','win+':'cộng một win cho tui','win+3':'cộng ba win luôn','win-':'trừ win tui, ác quá','tnt':'thả bom phá tháp','meteor':'đổ mưa bom xuống tháp','creeper':'thả creeper rượt tui','zombie':'thả zombie đánh nhau với tui','skeleton':'thả xương sọ bắn tên tui','dragon':'thả rồng Ender phun lửa','lava':'đổ dung nham lên tháp','boost':'cho tui chạy nhanh như gió','slow':'bắt tui đi chậm lại','freeze':'đóng băng tui luôn','rain':'mưa gạch xây tháp giùm tui'};
 function noTip(){
   const g=CFG.rules.filter(r=>r.on==='gift'&&TIPH[r.do]);
   if(!g.length)return '';
@@ -1259,6 +1484,48 @@ function tnt(x,y,s,flash){
   ctx.fillStyle='#222';ctx.font=`900 ${Math.max(6,s*.28)}px sans-serif`;ctx.textAlign='center';ctx.fillText('TNT',x+s/2,y+s*.6);ctx.textAlign='left';
   ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(x,y+s-2,s,2);ctx.fillRect(x+s-2,y,2,s);
 }
+function bar(x,y,w,f){ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(x-w/2-1,y-1,w+2,5);ctx.fillStyle=f>.5?'#6fe05a':f>.25?'#ffd23f':'#ff4a4a';ctx.fillRect(x-w/2,y,w*Math.max(0,f),3)}
+function drawHuman(e){
+  const s=V.bs,u=s*1.8/32,z=e.k==='zombie',h=e.hurt>0,sw=Math.sin(e.walk*3)*2.2*u;
+  ctx.save();ctx.translate(sx(e.x),sy(e.y));ctx.scale(e.face,1);
+  const sk=h?'#ff8a8a':z?'#5c9c45':'#e8e8e8',sh=h?'#ffb0b0':z?'#2b8aa0':'#cfcfcf',pt=h?'#d99':z?'#3b3f8f':'#bdbdbd',dk=z?'#1e3a1e':'#222';
+  if(z){
+    ctx.fillStyle=pt;ctx.fillRect(-4*u,-12*u,4*u,12*u+sw*.2);ctx.fillRect(0,-12*u,4*u,12*u-sw*.2);
+    ctx.fillStyle=sh;ctx.fillRect(-4*u,-24*u,8*u,12*u);
+    ctx.fillStyle=sk;ctx.fillRect(1*u,-23*u,11*u,4*u);ctx.fillRect(-3*u,-22*u,11*u,4*u);
+  }else{
+    ctx.fillStyle=pt;ctx.fillRect(-3*u,-12*u,2*u,12*u+sw*.2);ctx.fillRect(1*u,-12*u,2*u,12*u-sw*.2);
+    ctx.fillStyle=sh;ctx.fillRect(-3*u,-24*u,6*u,12*u);ctx.fillStyle=pt;for(let k=0;k<4;k++)ctx.fillRect(-3*u,(-22+k*3)*u,6*u,1*u);
+    ctx.fillStyle=sk;ctx.fillRect(1*u,-22*u,8*u,2*u);
+    ctx.strokeStyle='#8a5a2b';ctx.lineWidth=Math.max(2,u*1.3);ctx.beginPath();ctx.arc(8*u,-21*u,7*u,-1.2,1.2);ctx.stroke();
+    ctx.strokeStyle='#ddd';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(8*u+7*u*Math.cos(-1.2),-21*u+7*u*Math.sin(-1.2));ctx.lineTo(8*u+7*u*Math.cos(1.2),-21*u+7*u*Math.sin(1.2));ctx.stroke();
+  }
+  ctx.fillStyle=sk;ctx.fillRect(-4*u,-32*u,8*u,8*u);
+  ctx.fillStyle=z?'#111':'#222';ctx.fillRect(0,-29*u,2*u,2*u);ctx.fillRect(-3*u,-29*u,2*u,2*u);
+  ctx.fillStyle=dk;ctx.fillRect(-1*u,-26*u,4*u,1*u);
+  ctx.restore();
+  bar(sx(e.x),sy(e.y)-s*2.05,s*1.1,e.hp/e.mhp);
+}
+function drawDragon(e){
+  const s=V.bs,h=e.hurt>0,fl=Math.sin(e.t*7)*.5+.5;
+  ctx.save();ctx.translate(sx(e.x),sy(e.y));ctx.scale(e.face,1);
+  const wing=(a,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(.5*s,-.7*s);ctx.lineTo((-1.2+a*.6)*s,(-3.8*(.35+.65*fl)-a*.5)*s);ctx.lineTo((-3.6+a)*s,(-1.4-fl*1.4)*s);ctx.lineTo(-2.2*s,-.6*s);ctx.closePath();ctx.fill();ctx.strokeStyle='#0c0c12';ctx.lineWidth=2;ctx.stroke()};
+  wing(.8,h?'#7a4a7a':'#2a1d40');
+  ctx.fillStyle=h?'#7a3a3a':'#14141c';ctx.fillRect(-3.2*s,-.8*s,6.4*s,1.6*s);
+  ctx.fillStyle=h?'#c88':'#2c2c40';ctx.fillRect(-3*s,.25*s,6*s,.5*s);
+  ctx.fillStyle=h?'#7a3a3a':'#14141c';ctx.fillRect(-5.8*s,-.45*s,2.7*s,.9*s);ctx.fillRect(-7.6*s,-.25*s,1.9*s,.55*s);
+  ctx.fillRect(3*s,-1.3*s,1.5*s,1.1*s);ctx.fillRect(4.3*s,-1.6*s,2*s,1.4*s);ctx.fillRect(5.8*s,-.7*s,1.4*s,.5*s);
+  ctx.fillStyle='#2c2c40';ctx.fillRect(4.5*s,-1.95*s,.35*s,.5*s);ctx.fillRect(5.4*s,-1.95*s,.35*s,.5*s);
+  ctx.fillStyle='#e070ff';ctx.fillRect(5.2*s,-1.3*s,.5*s,.35*s);
+  ctx.fillStyle='#14141c';ctx.fillRect(-2*s,.7*s,.7*s,.9*s);ctx.fillRect(1.4*s,.7*s,.7*s,.9*s);
+  wing(0,h?'#a46aa4':'#3a2a55');
+  ctx.restore();
+  bar(sx(e.x),sy(e.y)-s*3.2,s*3,e.hp/e.mhp);
+}
+function drawMobFx(e){
+  if(e.k==='arrow'){const a=Math.atan2(e.vy,e.vx),L=V.bs*1.1;ctx.strokeStyle='#e0d2a8';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(sx(e.x),sy(e.y));ctx.lineTo(sx(e.x)-Math.cos(a)*L,sy(e.y)+Math.sin(a)*L);ctx.stroke();ctx.fillStyle='#bbb';ctx.fillRect(sx(e.x)-2,sy(e.y)-2,4,4)}
+  else{const r=V.bs*.5;const g=ctx.createRadialGradient(sx(e.x),sy(e.y),1,sx(e.x),sy(e.y),r*1.6);g.addColorStop(0,'#fff');g.addColorStop(.35,'#d36bff');g.addColorStop(1,'rgba(197,91,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(sx(e.x),sy(e.y),r*1.6,0,7);ctx.fill()}
+}
 function drawCreeper(e){
   const s=V.bs,sc=e.hiss?1+Math.min(.35,e.ht*.3):1,fx=sx(e.x),fy=sy(e.y),u=s*1.6/24*sc;
   const flash=e.hiss&&Math.floor(e.ht*8)%2===0;
@@ -1374,6 +1641,10 @@ function draw(dt){
   // thực thể
   for(const e of ents){
     if(e.k==='tnt'){const fl=e.land&&Math.floor(e.fuse*10)%2===0;tnt(sx(e.x)-bs/2,sy(e.y)-bs,bs,fl)}
+    else if(e.k==='zombie'||e.k==='skeleton')drawHuman(e);
+    else if(e.k==='dragon')drawDragon(e);
+    else if(e.k==='arrow'||e.k==='fire')drawMobFx(e);
+    else if(e.k==='fb'){ctx.drawImage(TILES[e.v][e.vr],sx(e.x)-bs/2,sy(e.y+1),bs,bs)}
     else drawCreeper(e);
   }
   if(!over)drawChar();
