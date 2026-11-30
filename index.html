@@ -187,6 +187,9 @@ button.p{background:#fe2c55;border-color:#fe2c55}
   <button class="b" id="demoBtn" onclick="toggleDemo()">▶ Demo tự động</button>
   <button class="b" onclick="resetGame()">↺ Reset game</button>
   <button class="b" onclick="clearBoards();">🗑 Xoá bảng top</button>
+  <h3>Bộ đếm sự kiện nhận từ TikTok</h3>
+  <div id="evmon" style="font:12px/1.5 monospace;white-space:pre-wrap">(chưa có gì – chưa nhận sự kiện nào)</div>
+  <div class="hint">Nếu follow/share không thấy dòng "follow"/"share" ở đây → TikTok/tik.tools chưa gửi sự kiện đó về (không phải lỗi game).</div>
   <h3>Tin nhắn nhận được (debug)</h3>
   <div id="dbg">(trống)</div>
 </div>
@@ -680,7 +683,8 @@ function setGcat(list){
 }
 try{const L=JSON.parse(localStorage.getItem('lapdat3.gcat')||'null');if(Array.isArray(L))setGcat(L)}catch(e){}
 const gcatOf=n=>{const k=norm(n);return GCAT.byName.get(k)||(/^\d+$/.test(k)?GCAT.byId.get(k):null)||null};
-const ruleHit=(r,key,id)=>norm(r.p)===key||(id!=null&&id!==''&&String(r.p).trim()===String(id))||(/^\d+$/.test(String(r.p).trim())&&(GCAT.byId.get(String(r.p).trim())||{}).name&&norm(GCAT.byId.get(String(r.p).trim()).name)===key);
+const cz=x=>String(x==null?'':x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+const ruleHit=(r,key,id)=>norm(r.p)===key||(cz(r.p)!==''&&cz(r.p)===cz(key))||(id!=null&&id!==''&&String(r.p).trim()===String(id))||(/^\d+$/.test(String(r.p).trim())&&(GCAT.byId.get(String(r.p).trim())||{}).name&&norm(GCAT.byId.get(String(r.p).trim()).name)===key);
 const gimgOf=n=>(CFG.gimg&&CFG.gimg[norm(n)])||(gcatOf(n)||{}).icon||'';
 function parseGifts(j){
   const a=(j&&j.data&&j.data.gifts)||(j&&j.gifts)||(Array.isArray(j)?j:(j&&Array.isArray(j.data)?j.data:[]));
@@ -1175,9 +1179,23 @@ function rawLike(d){
   if(total)_lt=total;
   return {c:Math.max(1,Math.min(c||1,1000)),t:total};
 }
+const EVC={};let evT=0;
+function evCount(t,x){
+  EVC[t]=(EVC[t]||0)+1;
+  if(Date.now()-evT<500)return;evT=Date.now();
+  const el=$('evmon');if(!el)return;
+  el.textContent=Object.keys(EVC).sort((a,b)=>EVC[b]-EVC[a]).map(k=>k.padEnd(14)+EVC[k]).join('\n');
+}
 function one(m){
   if(!m||typeof m!=='object')return;
-  const type=String(m.type||m.event||m.eventType||m.messageType||m.method||'').toLowerCase();
+  let type=String(m.type||m.event||m.eventType||m.messageType||m.method||'').toLowerCase();
+  evCount(type||'(không tên)');
+  {const dd=m.data||m.payload||m;
+   if(type.includes('social')||type==='msg'||type==='webcastsocialmessage'||(!/gift|like|chat|comment|member|join|follow|share/.test(type)&&type!=='status')){
+     const tag=String(dd.displayType||dd.display_type||dd.action||dd.label||dd.eventType||dd.msgType||'').toLowerCase();
+     if(/follow/.test(tag))type='follow';else if(/share/.test(tag))type='share';
+   }
+   if(type==='subscribe'||type==='superfan'||type==='superfanjoin'){type='_sub'}}
   const raw=m.event!==undefined&&m.data!==undefined;
   const d=m.data||m.payload||m,u=d.user;
   let who=typeof u==='string'?u:((u&&(u.nickname||u.uniqueId||u.unique_id))||d.nickname||d.uniqueId||'');
