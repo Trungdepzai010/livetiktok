@@ -416,6 +416,17 @@ function planFlee(L){ // chọn điểm an toàn GẦN NHẤT mà chạy kịp; 
 }
 const smartOn=()=>CFG.npcAI!==false;
 function stepChar(dt,frozen){
+  { // CHÓ CANH: 6s không có tiến triển (không di chuyển, không xây thêm, không đánh trúng) → leo cấp giải cứu
+    const act=!frozen&&!over&&P.stun<=0&&!(filled>=N)&&P.wave<=0&&!dangerWait;
+    if(P.wx===undefined||Math.abs(P.x-P.wx)>.6||Math.abs(P.y-P.wy)>.6||filled!==P.wf||P.wp){P.wx=P.x;P.wy=P.y;P.wf=filled;P.wp=0;P.wt=clock}
+    if(!act)P.wt=clock;
+    const idle=clock-(P.wt||clock);
+    if(idle>6&&!P.wl1){P.wl1=1;P.ignAll=clock+15;P.esc=P.face||1;P.escUntil=clock+2} // bỏ qua mob, thử leo/đào
+    if(idle>10&&!P.wl2){ // phương án cuối: nhấc lên mặt đất gần nhất
+      P.wl2=1;poof(P.x,P.y);const cx=clamp(Math.round(P.x+(Math.random()<.5?-3:3)),1,COLS-2);P.x=cx+.5;P.y=colTop(P.x)+.02;P.vx=P.vy=0;poof(P.x,P.y);P.stuck=0;
+    }
+    if(idle<1){P.wl1=0;P.wl2=0}
+  }
   if(boxHit(P.x,P.y)){ // bị kẹt trong tường (khối rơi/đẩy văng làm lọt vào khối) → đẩy ra chỗ trống gần nhất
     let ok=false;
     for(let d=.05;d<=1.2&&!ok;d+=.05)for(const sg of [1,-1]){const nx=P.x+sg*d;if(nx>.3&&nx<COLS-.3&&!boxHit(nx,P.y)){P.x=nx;ok=true;break}}
@@ -508,7 +519,7 @@ function stepChar(dt,frozen){
   // chém mob trong tầm
   if(mob&&clock>=(P.hitCd||0)){
     const dx=mob.x-P.x,dy=(mob.k==='dragon'?mob.y:mob.y+.9)-(P.y+.9);
-    if(Math.hypot(dx,dy)<(mob.k==='dragon'?3.3:2.4)){P.hitCd=clock+.4;P.fightT=0;P.swing=1;hitMob(mob,mob.k==='dragon'?2:1,dx>=0?1:-1)}
+    if(Math.hypot(dx,dy)<(mob.k==='dragon'?3.3:2.4)){P.hitCd=clock+.4;P.fightT=0;P.wp=1;P.swing=1;hitMob(mob,mob.k==='dragon'?2:1,dx>=0?1:-1)}
   }
   // nhảy né mũi tên
   if(smart&&P.on&&!st&&clock>=(P.jmpCd||0))for(const e of ents)if(e.k==='arrow'&&Math.abs(e.x-P.x)<4.2&&((e.vx>0)===(P.x>e.x))&&Math.abs(e.y-(P.y+.9))<1.1){P.vy=JUMP;P.on=false;P.jmpCd=clock+.5;break}
@@ -586,7 +597,7 @@ function hitMob(e,dmg,dir){
 function pickMob(){
   let b=null,bd=1e9;
   for(const e of ents){
-    if(!isMob(e)||(e.ign||0)>clock)continue;
+    if(!isMob(e)||(e.ign||0)>clock||P.ignAll>clock)continue;
     if(e.k==='dragon'&&!((e.mode==='strafe'||e.mode==='dive')&&e.y<P.y+6))continue;
     const dx=Math.abs(e.x-P.x),dy=Math.abs(e.y-P.y);
     if(dx>11||(e.k!=='dragon'&&dy>5))continue;
