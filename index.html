@@ -203,7 +203,7 @@ const COLS=20, ROWS=300, N=COLS*ROWS;
 const COL=[null,[139,90,43],[128,128,128],[240,196,48],[58,62,80],[30,18,52]];       // màu nền ô
 const PCOL=[null,[139,90,43],[135,135,135],[245,205,60],[70,225,215],[120,55,180]];  // màu mảnh vỡ
 const typeForRow=r=>r<60?1:r<120?2:r<180?3:r<240?4:5;
-const DEF_ASAY={'blocks5':'Năm khối gạch nè, xây nhanh lên!','reset':'Reset! Làm lại từ đầu nào cả nhà!','win+':'Cộng một win! Tháp lên nào!','win+3':'Ba win luôn! Đại gia đây rồi!','win-':'Ối! Trừ một win, khổ thân tui quá!','tnt':'Bom! Bùm bùm bùm!','meteor':'Mưa bom rồi, chạy đi chạy đi!','creeper':'Creeper tới rồi, xì xì xì, coi chừng nổ!','zombie':'Zombie tới rồi, để tui đập nó!','skeleton':'Xương sọ bắn tên kìa, né né né!','dragon':'Rồng Ender xuất hiện! Trời ơi, cứu tui với!','lava':'Dung nham, nóng quá nóng quá!','boost':'Tăng tốc, bay như gió!','slow':'Chậm lại nào, từ từ thôi!','freeze':'Đóng băng, lạnh cóng luôn!','rain':'Mưa gạch, một trăm khối đổ xuống!'};
+const DEF_ASAY={'blocks5':'Năm khối gạch nè, xây nhanh lên!','reset':'Reset! Làm lại từ đầu rồi huhu!','win+':'Cộng một win! Tháp lên nào!','win+3':'Ba win luôn! Đại gia đây rồi!','win-':'Ối! Trừ một win, khổ thân tui quá!','tnt':'Bom! Bùm bùm bùm!','meteor':'Mưa bom rồi, chạy đi chạy đi!','creeper':'Creeper tới rồi, xì xì xì, coi chừng nổ!','zombie':'Zombie tới rồi, ú ồ, để tui đập nó nha!','skeleton':'Skeleton bắn tên kìa, né né né!','dragon':'Ender Dragon xuất hiện! Trời ơi, cứu tui với!','lava':'Dung nham, nóng quá nóng quá!','boost':'Tăng tốc, bay như gió!','slow':'Chậm lại nào, từ từ thôi!','freeze':'Đóng băng, lạnh cóng luôn!','rain':'Mưa gạch, một trăm khối đổ xuống yee!'};
 const DEF_PRON={'rose':'hoa hồng','tiktok':'tích tốc','gg':'gi gi','heart me':'tim cho tui','finger heart':'tim ngón tay','doughnut':'bánh đô nát','hand hearts':'tay ôm trái tim','perfume':'nước hoa','love you':'yêu bạn','galaxy':'thiên hà','lion':'sư tử','universe':'vũ trụ','corgi':'chó corgi','money gun':'súng bắn tiền','swan':'thiên nga','train':'tàu hoả','sports car':'siêu xe','tnt':'bom'};
 const DEF_REPLIES=`hi, hello, helo, alo, xin chao, chao, chao ban = Chào {ten} nha! | Hi {ten}, chào mừng bạn tới live của tui! | {ten} ơi, chào bạn, ở lại chơi với tui nha!
 dep, xinh, dep trai, de thuong, cute = Cảm ơn {ten} khen nha, bạn cũng đẹp lắm! | Hihi, {ten} khéo nói quá!
@@ -235,7 +235,7 @@ try{
 }catch(e){}
 if(!CFG.gimg)CFG.gimg={};
 {const OLD={vg:'Cảm ơn {ten} đã tặng {qua}',vf:'Cảm ơn {ten} đã follow',vs:'Cảm ơn {ten} đã chia sẻ'};Object.keys(OLD).forEach(k=>{if(CFG[k]===OLD[k])CFG[k]=DEF[k]});
- if(!CFG.asay||typeof CFG.asay!=='object')CFG.asay=Object.assign({},DEF_ASAY);if(CFG.asay.reset===undefined)CFG.asay.reset=DEF_ASAY.reset;if(CFG.asay.blocks5===undefined)CFG.asay.blocks5=DEF_ASAY.blocks5;if(!CFG.pron||typeof CFG.pron!=='object')CFG.pron=Object.assign({},DEF_PRON)}
+ if(!CFG.asay||typeof CFG.asay!=='object')CFG.asay=Object.assign({},DEF_ASAY);if(CFG.asay.reset===undefined)CFG.asay.reset=DEF_ASAY.reset;if(CFG.asay.blocks5===undefined)CFG.asay.blocks5=DEF_ASAY.blocks5;['zombie','skeleton','dragon'].forEach(k=>{if(CFG.asay[k]===undefined)CFG.asay[k]=DEF_ASAY[k]});if(!CFG.pron||typeof CFG.pron!=='object')CFG.pron=Object.assign({},DEF_PRON)}
 const qs=new URLSearchParams(location.search);
 if(qs.get('uid'))CFG.uid=qs.get('uid');if(qs.get('token'))CFG.token=qs.get('token');
 if(qs.get('ws'))CFG.ws=qs.get('ws');
@@ -444,6 +444,12 @@ function stepChar(dt,frozen){
     const dx=fx-P.x;want=Math.abs(dx)<.12?0:Math.sign(dx)*Math.min(11,Math.abs(dx)*14+2);if(Math.abs(dx)>.3)P.face=dx>0?1:-1;
     if(fleeBad&&P.on&&Math.abs(dx)<.3&&P.fjCd!==Math.floor(clock*2)){P.fjCd=Math.floor(clock*2);P.vy=JUMP*.9;P.on=false} // bị dồn góc → nhảy lên
   }
+  { // kẹt trong hố sâu (tường cao hơn bước nhảy) → tự nhảy + đặt khối dưới chân để leo lên
+    const wm=Math.abs(want)>2&&!st&&!frozen;
+    if(wm&&P.on&&Math.abs(P.vx)<.8)P.stuckX=(P.stuckX||0)+dt;else if(!wm||Math.abs(P.vx)>=1.5)P.stuckX=0;
+    if((P.stuckX||0)>.7&&P.on){P.esc=Math.sign(want);P.escUntil=clock+1.2}
+    if(P.esc&&(clock>P.escUntil||st))P.esc=0;
+  }
   if(st)P.vx*=Math.exp(-(P.on?4.5:.4)*dt);
   else P.vx+=(want-P.vx)*Math.min(1,dt*(P.on?18:7));
   if(frozen)P.vx=0;
@@ -474,6 +480,14 @@ function stepChar(dt,frozen){
     }
   }else P.on=false;
   P.y=ny;
+  if(P.esc&&!st&&!frozen){
+    if(P.on&&clock>=(P.escJ||0)){P.vy=JUMP;P.on=false;P.escBase=Math.floor(P.y+.05);P.escJ=clock+.3}
+    if(!P.on&&P.escBase!==undefined&&P.vy<=4&&P.y>=P.escBase+.99){
+      const c=Math.floor(P.x),i=P.escBase*COLS+c;
+      if(P.escBase>=0&&!grid[i]&&!overlapCell(P.escBase,c)){put(i);dust(c+.5,P.escBase+1);P.stuckX=0}
+      P.escBase=undefined;
+    }
+  }
   if(P.on){P.rot=wrapA(P.rot);P.rot+=((st?Math.sin(clock*9)*.2:0)-P.rot)*Math.min(1,dt*12)}
   else if(st)P.rot+=P.rotv*dt;
   else P.rot*=Math.exp(-8*dt);
@@ -549,10 +563,10 @@ function hitMob(e,dmg,dir){
     e.dead=true;
     if(e.k==='dragon'){
       rings.push({x:e.x,y:e.y,r:.3,max:8,l:.7,L:.7});for(let k=0;k<40;k++)spark(e.x,e.y,Math.random()<.5?'#d36bff':'#fff');
-      confetti(60);flash();shake=Math.max(shake,.8);ftext('🐉 ĐÃ HẠ RỒNG!','#ffd23f');feed('🐉 NPC hạ gục Rồng Ender! +25 khối');bonusQ+=25;npcCheer();say('Hạ được con rồng rồi! Quá đã luôn!',2);
+      confetti(60);flash();shake=Math.max(shake,.8);ftext('🐉 ĐÃ HẠ RỒNG!','#ffd23f');feed('🐉 NPC hạ gục Rồng Ender! Tăng tốc 15 giây');boostUntil=clock+15;npcCheer();say('Hạ được con rồng rồi! Quá đã luôn!',2);
     }else{
       poof(e.x,e.y,10);for(let k=0;k<8;k++)spark(e.x,e.y+1,e.k==='zombie'?'#6fcf55':'#e6e6e6');
-      const g=e.k==='zombie'?2:3;bonusQ+=g;if(Math.random()<.5)npcCheer();
+      if(Math.random()<.5)npcCheer();
     }
   }
 }
