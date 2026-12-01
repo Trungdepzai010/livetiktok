@@ -416,6 +416,12 @@ function planFlee(L){ // chọn điểm an toàn GẦN NHẤT mà chạy kịp; 
 }
 const smartOn=()=>CFG.npcAI!==false;
 function stepChar(dt,frozen){
+  if(boxHit(P.x,P.y)){ // bị kẹt trong tường (khối rơi/đẩy văng làm lọt vào khối) → đẩy ra chỗ trống gần nhất
+    let ok=false;
+    for(let d=.05;d<=1.2&&!ok;d+=.05)for(const sg of [1,-1]){const nx=P.x+sg*d;if(nx>.3&&nx<COLS-.3&&!boxHit(nx,P.y)){P.x=nx;ok=true;break}}
+    if(!ok)for(let k=0;k<20&&boxHit(P.x,P.y);k++)P.y+=.25;
+    P.vx=0;
+  }
   P.stun=Math.max(0,P.stun-dt);P.wave=Math.max(0,P.wave-dt);P.cheer=Math.max(0,P.cheer-dt);P.emoT=Math.max(0,P.emoT-dt);
   const st=P.stun>0,smart=CFG.npcAI!==false;
   const L=(!frozen&&!over&&!st&&smart)?threats():[];
@@ -435,9 +441,12 @@ function stepChar(dt,frozen){
   }else if(!frozen&&P.on&&clock>=P.jumpAt){ // ăn mừng khi xong tháp
     if(filled>=N){P.vy=JUMP*.85;P.on=false;P.jumpAt=clock+.75;for(let k=0;k<6;k++)spark(P.x,P.y+1,'#ffd23f')}
   }
+  if(!mob)P.fightT=0;
   if(mob){
     const dx=mob.x-P.x,ad=Math.abs(dx);P.face=dx>=0?1:-1;
-    want=ad>1.6?Math.sign(dx)*Math.min(10,ad*6+2):0;
+    const dyy=(mob.k==='dragon'?mob.y:mob.y+.9)-(P.y+.9),inR=Math.hypot(dx,dyy)<(mob.k==='dragon'?2.8:2.0);
+    want=!inR?(Math.sign(dx)||P.face)*Math.min(10,ad*6+2):0;
+    P.fightT=(P.fightT||0)+dt;if(P.fightT>7){mob.ign=clock+10;P.fightT=0} // đánh không tới sau 7s → bỏ qua con này, quay lại xây
     if(P.on&&mob.k==='dragon'&&mob.y>P.y+2.2&&ad<3&&clock>=(P.jmpCd||0)){P.vy=JUMP;P.on=false;P.jmpCd=clock+.6}
   }
   if(flee){
@@ -449,6 +458,10 @@ function stepChar(dt,frozen){
     if(wm&&P.on&&Math.abs(P.vx)<.8)P.stuckX=(P.stuckX||0)+dt;else if(!wm||Math.abs(P.vx)>=1.5)P.stuckX=0;
     if((P.stuckX||0)>.7&&P.on){P.esc=Math.sign(want);P.escUntil=clock+1.2}
     if(P.esc&&(clock>P.escUntil||st))P.esc=0;
+    if((P.stuckX||0)>1.6&&!st){ // vẫn kẹt (hầm kín, tường chắn) → đào hướng đang đi, rồi đào trần
+      mineBlock(P.x+(Math.sign(want)||P.face)*(BW+.25),P.y);
+      if(P.stuckX>2.6)mineBlock(P.x,P.y+.4);
+    }
   }
   if(st)P.vx*=Math.exp(-(P.on?4.5:.4)*dt);
   else P.vx+=(want-P.vx)*Math.min(1,dt*(P.on?18:7));
@@ -495,7 +508,7 @@ function stepChar(dt,frozen){
   // chém mob trong tầm
   if(mob&&clock>=(P.hitCd||0)){
     const dx=mob.x-P.x,dy=(mob.k==='dragon'?mob.y:mob.y+.9)-(P.y+.9);
-    if(Math.hypot(dx,dy)<(mob.k==='dragon'?3.3:2.1)){P.hitCd=clock+.4;P.swing=1;hitMob(mob,mob.k==='dragon'?2:1,dx>=0?1:-1)}
+    if(Math.hypot(dx,dy)<(mob.k==='dragon'?3.3:2.4)){P.hitCd=clock+.4;P.fightT=0;P.swing=1;hitMob(mob,mob.k==='dragon'?2:1,dx>=0?1:-1)}
   }
   // nhảy né mũi tên
   if(smart&&P.on&&!st&&clock>=(P.jmpCd||0))for(const e of ents)if(e.k==='arrow'&&Math.abs(e.x-P.x)<4.2&&((e.vx>0)===(P.x>e.x))&&Math.abs(e.y-(P.y+.9))<1.1){P.vy=JUMP;P.on=false;P.jmpCd=clock+.5;break}
@@ -548,9 +561,9 @@ function mobMove(e,dx){
   if(t>e.y+.3&&e.on){e.vy=JUMP;e.on=false}
   e.x=nx;e.walk+=Math.abs(dx)*1.6;return true;
 }
-function hurtNPC(fx,kb,sd){
+function hurtNPC(fx,kb,sd,inv){
   if(over||clock<(P.inv||0))return;
-  P.inv=clock+(sd>.35?1:.7);const dr=P.x>=fx?1:-1;
+  P.inv=clock+(inv||(sd>.35?1:.7));const dr=P.x>=fx?1:-1;
   P.vx=dr*kb;P.vy=Math.max(P.vy,6);P.on=false;P.stun=Math.max(P.stun,sd);P.rotv=-dr*8;P.wave=0;P.cheer=0;
   emote('💢',.5);shake=Math.max(shake,.15);for(let k=0;k<6;k++)spark(P.x,P.y+1,'#ff4040');sfx('hit');
 }
@@ -573,7 +586,7 @@ function hitMob(e,dmg,dir){
 function pickMob(){
   let b=null,bd=1e9;
   for(const e of ents){
-    if(!isMob(e))continue;
+    if(!isMob(e)||(e.ign||0)>clock)continue;
     if(e.k==='dragon'&&!((e.mode==='strafe'||e.mode==='dive')&&e.y<P.y+6))continue;
     const dx=Math.abs(e.x-P.x),dy=Math.abs(e.y-P.y);
     if(dx>11||(e.k!=='dragon'&&dy>5))continue;
@@ -619,7 +632,7 @@ function stepMob(e,dt){
     else if(Math.abs(P.y-e.y)<1.7&&clock>=e.atk){e.atk=clock+1.2;hurtNPC(e.x,7,.4)}
   }else{
     if(ad<4.5)mobMove(e,-e.face*2.1*dt);else if(ad>8)mobMove(e,e.face*1.6*dt);
-    e.cd-=dt;if(e.cd<=0&&ad<13&&ad>1.5){e.cd=2.2+Math.random();shootArrow(e)}
+    e.cd-=dt;if(e.cd<=0&&ad<13&&ad>1.5){e.cd=3.4+Math.random()*1.6;shootArrow(e)}
   }
   mobFall(e,dt);
 }
@@ -674,7 +687,7 @@ function stepEnts(dt){
     if(e.k==='zombie'||e.k==='skeleton'||e.k==='dragon'){stepMob(e,dt);continue}
     if(e.k==='arrow'){
       e.vy-=20*dt;e.x+=e.vx*dt;e.y+=e.vy*dt;
-      if(Math.abs(e.x-P.x)<.55&&e.y>P.y&&e.y<P.y+HGT&&P.stun<=0){hurtNPC(e.x,4,.3);ents.splice(i,1)}
+      if(Math.abs(e.x-P.x)<.55&&e.y>P.y&&e.y<P.y+HGT&&P.stun<=0){hurtNPC(e.x,2.5,.18,1.4);ents.splice(i,1)}
       else if(colTop(e.x)>e.y||e.x<-3||e.x>COLS+3||e.y<-2){if(e.x>=0&&e.x<=COLS)for(let k=0;k<3;k++)spark(e.x,e.y,'#d8c9a0');ents.splice(i,1)}
       continue;
     }
@@ -1432,7 +1445,7 @@ function one(m){
   {const dd=m.data||m.payload||m;
    if(type.includes('social')||type==='msg'||type==='webcastsocialmessage'||(!/gift|like|chat|comment|member|join|follow|share/.test(type)&&type!=='status')){
      const tag=String(dd.displayType||dd.display_type||dd.action||dd.label||dd.eventType||dd.msgType||'').toLowerCase();
-     if(/follow/.test(tag))type='follow';else if(/share/.test(tag))type='share';
+     if(/follow/.test(tag))type='follow';else if(/share|repost/.test(tag))type='share';
    }
    if(type==='subscribe'||type==='superfan'||type==='superfanjoin'){type='_sub'}}
   const raw=m.event!==undefined&&m.data!==undefined;
