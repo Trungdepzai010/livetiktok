@@ -83,6 +83,12 @@ export function makeNormalizer() {
       return { type: 'like', user: userOf(d), count: Math.max(1, Math.min(count || 1, 1000)), total };
     }
     if (ev.includes('member') || ev.includes('join')) return { type: 'member', user: userOf(d) };
+    if (ev.includes('social')) { // tik.tools: follow/share/repost gộp chung 1 sự kiện "social", phân loại bằng data.action
+      const act = String(d?.action ?? d?.displayType ?? d?.display_type ?? d?.label ?? '').toLowerCase();
+      if (act.includes('follow')) return normFollow(d);
+      if (act.includes('share') || act.includes('repost')) return normShare(d);
+      return undefined;
+    }
     if (ev.includes('follow')) return normFollow(d);
     if (ev.includes('share')) return normShare(d);
     if (ev.includes('chat') || ev.includes('comment')) return normChat(d);
