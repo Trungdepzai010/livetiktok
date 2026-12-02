@@ -691,12 +691,21 @@ function threats(){ // gom mọi mối nguy: vị trí nổ DỰ ĐOÁN, thời 
       if(e.seen===undefined)e.seen=clock+.08+Math.random()*.12;
       if(clock<e.seen)continue;
       if(!e.land&&!e.chain&&e.y>P.y+26)continue; // còn quá cao, chưa cần tính
+      // DỰ ĐOÁN CHÍNH XÁC đúng như luật chơi: TNT chỉ cháy ngòi khi ĐÃ CHẠM ĐẤT,
+      // nên thời điểm nổ = lúc tiếp đất + fuse. Trong lúc còn rơi thì chưa cần né.
       let t,y=e.y;
-      if(e.chain||e.land)t=e.fuse;
-      else{const ly=colTop(e.x),h=Math.max(0,e.y-ly);t=(e.vy+Math.sqrt(e.vy*e.vy+60*h))/30+e.fuse;y=ly}
-      // bom rơi xuống tận đáy: nổ ở đó nên ai đứng sát mặt đất cũng phải né sớm
+      if(e.land||e.chain){t=e.fuse;y=Math.max(e.y,restTop(e.x))}
+      else{
+        const ly=restTop(e.x),h=Math.max(0,e.y-ly);
+        const tFall=(e.vy+Math.sqrt(Math.max(0,e.vy*e.vy+60*h)))/30; // thời gian tới đất
+        t=tFall+e.fuse;y=ly;
+      }
       const gx=e.x,gy=y+.5;
-      L.push({x:gx,y:gy,t:Math.max(0,t),R:7.4});
+      // Vùng cần né = bán kính GÂY CHOÁNG (rad 3.6 + 2.2 = 5.8) + lề an toàn.
+      // Trước đây dùng 7.4 (cả vùng bị hất văng) → rộng gần nửa map, không thể né kịp nên NPC bị choáng liên tục.
+      // Bom còn rơi cao thì chưa cần né, chỉ tính khi sắp tới nơi.
+      const R=(!e.land&&!e.chain)?(t<3.0?6.3:0):6.3;
+      if(R>0)L.push({x:gx,y:gy,t:Math.max(0,t),R,Rk:7.6});
     }else if(e.k==='creeper'){
       if(e.seen===undefined)e.seen=clock+.1+Math.random()*.15;
       if(clock<e.seen)continue;
@@ -723,7 +732,10 @@ function planFlee(L){ // chọn điểm an toàn GẦN NHẤT mà chạy kịp; 
   if(hot)tmin=Math.max(.35,tmin*.9);
   if(!hot){ // chưa đứng trong vùng nổ nhưng chân sắp bị xoá → vẫn phải né
     let near=9;
+    // nổ sắp xảy ra (≤2.4s) và mình ở gần mép vùng nổ → né trước
     for(const t of L)if(t.t<2.4&&tdist(t,P.x)<t.R+1.6)near=Math.min(near,t.t);
+    // TNT đã chạm tháp nhưng chưa tới gần: vẫn dọn khỏi bán kính nổ nếu còn kịp chạy
+    for(const t of L)if(t.t<1.6&&tdist(t,P.x)<t.R-.4)near=Math.min(near,t.t);
     if(near<9)return planFleeCore(L,Math.max(.4,near));
     return null;
   }
@@ -738,6 +750,8 @@ function planFleeCore(L,tmin){
     // đánh giá "an toàn" = cả bước chân đều ngoài vùng nổ, không chỉ điểm giữa
     const side=Math.min(...[x-.24,x+.24].map(xx=>{let mm=1e9;for(const t of L)mm=Math.min(mm,tdist(t,xx)-t.R);return mm}));
     let sc=(m>=0&&side>=0)?1000-tr*10+Math.min(Math.min(m,side),2):(m>=0?m*4:Math.min(m,side)*10)-tr*.5;
+    // đủ thời gian thì thích chỗ ngoài cả vùng bị hất văng (không bị văng khỏi tháp)
+    if(sc<900&&tmin>1.1){let rk=1e9;for(const t of L)if(t.Rk)rk=Math.min(rk,tdist(t,x)-t.Rk);if(rk>=0)sc+=420+rk*20}
     if(fleeX!==null&&clock<fleeUntil&&Math.abs(x-fleeX)<.5)sc+=3;
     if(sc>bs){bs=sc;bx=x}
   }
@@ -747,6 +761,7 @@ function planFleeCore(L,tmin){
   return bx;
 }
 const smartOn=()=>CFG.npcAI!==false;
+var fbTop=[];
 function nearestFreeY(x,y){ // tìm độ cao trống gần nhất tại cột x
   let best=y,bd=1e9;
   for(let r=0;r<=ROWS;r++){const yy=r;if(boxHit(x,yy))continue;const d=Math.abs(yy-y);if(d<bd){bd=d;best=yy}}
@@ -1016,6 +1031,8 @@ function stepMob(e,dt){
   }
   mobFall(e,dt);
 }
+// đỉnh cột tính CẢ khối đang sụp (để bom không rơi xuyên qua cột vừa bị nổ)
+function restTop(x){const c=clamp(Math.floor(x),0,COLS-1);return Math.max(colTop(x),fbTop[c]<ROWS?fbTop[c]:0)}
 function spawnTNT(){ents.push({k:'tnt',x:1.5+Math.random()*(COLS-3),y:cam+(V.vis||40)+3,vy:0,land:false,fuse:1.1})}
 function spawnCreeper(){ents.push({k:'creeper',x:1+Math.random()*(COLS-2),y:colTop(Math.random()*COLS)+4,face:1,t:0,walk:0,hiss:false,ht:0})}
 function destroy(x,y,rad){
@@ -1040,7 +1057,7 @@ function explode(x,y,rad){
   if(d<rad+3.5){
     const f=1-d/(rad+3.5);
     P.vx=clamp(P.vx+dx/d*(8+16*f),-24,24);P.vy=Math.max(P.vy,Math.abs(dy/d)*8*f+11*f);P.on=false;
-    if(d<rad+2.2){const g=1-d/(rad+2.2);P.stun=Math.max(P.stun,.6+1.7*g);P.rotv=(dx>=0?-1:1)*(8+9*g);P.wave=0;P.cheer=0;emote('💫',P.stun)}
+    if(d<rad+2.2){const g=1-d/(rad+2.2);P.stun=Math.max(P.stun,.35+1.3*g);P.rotv=(dx>=0?-1:1)*(8+9*g);P.wave=0;P.cheer=0;emote('💫',P.stun)}
     shake=Math.max(shake,.4+f*.5);
   }
   for(const e of ents.slice()){if(isMob(e)){const dm=Math.hypot(e.x-x,(e.k==='dragon'?e.y:e.y+.9)-y);if(dm<rad+1.6)hitMob(e,e.k==='dragon'?4:99,e.x>=x?1:-1)}}
@@ -1052,6 +1069,7 @@ function explode(x,y,rad){
   }
 }
 function settle(c0,c1,r0){ // trọng lực: khối mất chỗ dựa sẽ RƠI xuống như cát
+  fbTop.length=0;
   for(let c=c0;c<=c1;c++){
     let gap=false;
     for(let r=r0;r<ROWS;r++){
@@ -1060,6 +1078,8 @@ function settle(c0,c1,r0){ // trọng lực: khối mất chỗ dựa sẽ RƠI 
       if(gap){
         // đánh dấu hàng đang sụp: NPC đứng trên đó sẽ không bị coi là "rơi từ trên cao"
         if(c>=Math.floor(P.x-BW)-1&&c<=Math.floor(P.x+BW)+1&&r>=P.y-1&&r<=P.y+3)P.settleSafe=clock+.9;
+        // khối đang rơi vẫn tính là "có điểm tựa" cho đồ vật rơi ở hàng trên
+        if(r<fbTop[c])fbTop[c]=r;
         ents.push({k:'fb',x:c+.5,c,y:r,vy:0,v:grid[i],vr:((r*7+c*3)&3)});kill(i)
       }
     }
@@ -1102,12 +1122,13 @@ function stepEnts(dt){
     }
     if(e.k==='tnt'){
       if(e.chain){e.fuse-=dt;if(e.fuse<=0){ents.splice(i,1);explode(e.x,e.y+.5,3.6);continue}}
-      if(!e.land){e.vy=Math.max(-30,e.vy-30*dt);e.y+=e.vy*dt;const s=colTop(e.x);if(e.y<=s){e.y=s;e.land=true;e.vy=0;dust(e.x,s)}
+      if(!e.land){e.vy=Math.max(-30,e.vy-30*dt);const py=e.y;e.y+=e.vy*dt;const s=restTop(e.x);
+        if(e.y<=s){e.y=Math.max(s,Math.min(py,s));e.land=true;e.vy=0;dust(e.x,e.y)}
         else if(e.y<-3){ents.splice(i,1);continue}}
-      if(e.land&&e.fuse>0)e.fuse-=dt;
-      else{e.fuse-=dt;if(e.fuse<=0){ents.splice(i,1);explode(e.x,e.y+.5,3.6)}}
+      // ngòi chỉ cháy khi TNT đã chạm đất (trước đây trừ cả lúc đang rơi → nổ giữa trời)
+      if(e.land){e.fuse-=dt;if(e.fuse<=0){ents.splice(i,1);explode(e.x,e.y+.5,3.6);continue}}
     }else{
-      e.y+=(colTop(e.x)-e.y)*Math.min(1,dt*16);
+      e.y+=(restTop(e.x)-e.y)*Math.min(1,dt*16);
       if(!e.hiss){
         const d=P.x-e.x;e.face=d>=0?1:-1;
         e.x=clamp(e.x+e.face*2.3*dt,.5,COLS-.5);e.t+=dt;e.walk+=dt*2.2;
@@ -1973,9 +1994,14 @@ function tnt(e){
   const b=Math.max(1,s*.07);
   ctx.fillStyle='rgba(255,255,255,.3)';ctx.fillRect(0,0,s,b);ctx.fillRect(0,0,b,s);
   ctx.fillStyle='rgba(0,0,0,.38)';ctx.fillRect(0,s-b,s,b);ctx.fillRect(s-b,0,b,s);
-  ctx.strokeStyle='#3a2a1a';ctx.lineWidth=Math.max(1,s*.07);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(s*.5,0);ctx.quadraticCurveTo(s*.58,-s*.2,s*.74,-s*.13);ctx.stroke();
+  // ngòi nổ: đang rơi thì chỉ là dây chưa cháy, chạm đất mới có tia lửa
   const fr=s*(.13+.05*Math.sin(clock*40));
-  ctx.fillStyle='#ffd23f';ctx.beginPath();ctx.arc(s*.74,-s*.13,fr,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s*.74,-s*.13,fr*.5,0,7);ctx.fill();
+  if(e.land||e.chain){
+    ctx.strokeStyle='#3a2a1a';ctx.lineWidth=Math.max(1,s*.07);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(s*.5,0);ctx.quadraticCurveTo(s*.58,-s*.2,s*.74,-s*.13);ctx.stroke();
+    ctx.fillStyle='#ffd23f';ctx.beginPath();ctx.arc(s*.74,-s*.13,fr,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s*.74,-s*.13,fr*.5,0,7);ctx.fill();
+  }else{
+    ctx.strokeStyle='#5a4530';ctx.lineWidth=Math.max(1,s*.06);ctx.lineCap='round';ctx.setLineDash([s*.09,s*.07]);ctx.beginPath();ctx.moveTo(s*.5,0);ctx.quadraticCurveTo(s*.58,-s*.2,s*.74,-s*.13);ctx.stroke();ctx.setLineDash([]);
+  }
   ctx.restore();
 }
 function bar(x,y,w,f){
