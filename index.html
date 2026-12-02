@@ -590,7 +590,7 @@ const later=(d,fn)=>tasks.push({at:clock+d,fn});
 const solid=(r,c)=>r>=0&&r<ROWS&&c>=0&&c<COLS&&grid[r*COLS+c]!==0;
 
 function put(i){
-  if(grid[i])return;const r=(i/COLS)|0;
+  if(i<0||i>=N||grid[i])return;const r=(i/COLS)|0;
   grid[i]=typeForRow(r);rowCnt[r]++;filled++;pops.set(i,clock);
   while(lowRow<ROWS&&rowCnt[lowRow]===COLS)lowRow++;
 }
@@ -619,13 +619,19 @@ function boxHit(x,y){ // thân người có đang chạm khối nào không
 function overlapCell(r,c){return P.x+BW>c&&P.x-BW<c+1&&P.y+HGT>r+.02&&P.y<r+1-.02}
 function pickTarget(){
   const r=lowRow;if(r>=ROWS)return null;
-  let best=-1,bd=1e9;
+  let best=-1,bd=1e9,fb=-1,fd=1e9;
   for(let c=0;c<COLS;c++){
     if(grid[r*COLS+c])continue;
     const dx=c+.5-P.x,d=Math.abs(dx)+((dx>0)===(P.face>0)?-.25:.25);
-    if(d<bd){bd=d;best=c}
+    if(d<fd){fd=d;fb=c}
+    // ô bị chặn kín (không có đường tới trong tầm với) → ưu tiên ô khác
+    if(!cellBlocked(r,c)&&d<bd){bd=d;best=c}
   }
+  if(best<0)best=fb;
   return best<0?null:{r,c:best};
+}
+function cellBlocked(r,c){ // ô nằm trong hốc kín 4 phía → đặt cũng vô ích, chọn ô khác
+  return solid(r,c-1)&&solid(r,c+1)&&solid(r-1,c)&&solid(r+1,c);
 }
 function goalFor(T){
   const{r,c}=T,f=P.face;
@@ -647,6 +653,11 @@ function mineUnder(G){ // kẹt trên bệ lơ lửng cao hơn mục tiêu → �
   let hit=false;
   for(const px of [P.x-BW*.8,P.x+BW*.8]){const c=Math.floor(px);if(solid(r,c)){chunks(c+.5,r+.5,grid[r*COLS+c]);kill(r*COLS+c);hit=true}}
   if(hit){P.swing=1;P.mineCd=.3;P.on=false}
+}
+function headroom(){ // khoảng trống phía trên đầu (khối) — trần thấp thì đừng nhảy
+  const c0=Math.floor(P.x-BW),c1=Math.floor(P.x+BW),r=Math.floor(P.y+HGT+.05);
+  let free=0;while(free<4&&!solid(r+free,c0)&&!solid(r+free,c1))free++;
+  return free;
 }
 function dropDir(){ // đứng trên bệ lơ lửng → tìm mép gần nhất để bước xuống
   if(P.dd&&clock<P.ddUntil)return P.dd; // giữ hướng đã chọn, tránh dao động ở ranh giới cột
@@ -674,14 +685,19 @@ function threats(){ // gom mọi mối nguy: vị trí nổ DỰ ĐOÁN, thời 
     if(e.k==='tnt'){
       if(e.seen===undefined)e.seen=clock+.08+Math.random()*.12;
       if(clock<e.seen)continue;
+      if(!e.land&&!e.chain&&e.y>P.y+26)continue; // còn quá cao, chưa cần tính
       let t,y=e.y;
       if(e.chain||e.land)t=e.fuse;
       else{const ly=colTop(e.x),h=Math.max(0,e.y-ly);t=(e.vy+Math.sqrt(e.vy*e.vy+60*h))/30+e.fuse;y=ly}
-      L.push({x:e.x,y:y+.5,t:Math.max(0,t),R:6.2});
-    }else if(e.k==='creeper'&&e.hiss){
+      // bom rơi xuống tận đáy: nổ ở đó nên ai đứng sát mặt đất cũng phải né sớm
+      const gx=e.x,gy=y+.5;
+      L.push({x:gx,y:gy,t:Math.max(0,t),R:7.4});
+    }else if(e.k==='creeper'){
       if(e.seen===undefined)e.seen=clock+.1+Math.random()*.15;
       if(clock<e.seen)continue;
-      L.push({x:e.x,y:e.y+.8,t:Math.max(0,1.3-e.ht),R:8.2});
+      // đang đuổi: dự đoán nó sẽ tới sát NPC rồi kích; đang hiss: né ngay
+      const rt=e.hiss?Math.max(0,1.3-e.ht):Math.max(.6,Math.abs(e.x-P.x)/2.3+1.3);
+      L.push({x:e.x,y:e.y+.8,t:rt,R:e.hiss?9.5:6.5});
     }else if(e.k==='fire'){
       L.push({x:e.tx,y:e.ty,t:Math.hypot(e.tx-e.x,e.ty-e.y)/e.sp,R:5.2});
     }else if(e.k==='fb'&&e.y>P.y+HGT-.3&&e.y-P.y<10&&Math.abs(e.x-P.x)<1.6){
@@ -698,20 +714,39 @@ function planFlee(L){ // chọn điểm an toàn GẦN NHẤT mà chạy kịp; 
   if(!L.length)return null;
   let tmin=9,hot=false;
   for(const t of L)if(tdist(t,P.x)<t.R){hot=true;tmin=Math.min(tmin,t.t)}
-  if(!hot)return null;
+  // nếu đứng ngay mép vùng nổ vẫn có thể bị xoá chân: nới thêm 0.6s để chạy kịp
+  if(hot)tmin=Math.max(.35,tmin*.9);
+  if(!hot){ // chưa đứng trong vùng nổ nhưng chân sắp bị xoá → vẫn phải né
+    let near=9;
+    for(const t of L)if(t.t<2.4&&tdist(t,P.x)<t.R+1.6)near=Math.min(near,t.t);
+    if(near<9)return planFleeCore(L,Math.max(.4,near));
+    return null;
+  }
+  return planFleeCore(L,tmin);
+}
+function planFleeCore(L,tmin){
   const lim=11*Math.max(tmin,.4)+.6;
   let bx=null,bs=-1e9;
   for(let x=.6;x<=COLS-.6;x+=.4){
     const tr=Math.abs(x-P.x);if(tr>lim)continue;
     let m=1e9;for(const t of L)m=Math.min(m,tdist(t,x)-t.R);
-    let sc=m>=0?1000-tr*10+Math.min(m,2):m*10-tr*.5;
+    // đánh giá "an toàn" = cả bước chân đều ngoài vùng nổ, không chỉ điểm giữa
+    const side=Math.min(...[x-.24,x+.24].map(xx=>{let mm=1e9;for(const t of L)mm=Math.min(mm,tdist(t,xx)-t.R);return mm}));
+    let sc=(m>=0&&side>=0)?1000-tr*10+Math.min(Math.min(m,side),2):(m>=0?m*4:Math.min(m,side)*10)-tr*.5;
     if(fleeX!==null&&clock<fleeUntil&&Math.abs(x-fleeX)<.5)sc+=3;
     if(sc>bs){bs=sc;bx=x}
   }
   if(bx!==null){fleeX=bx;fleeUntil=clock+.4;fleeBad=bs<900}
+  // không có chỗ an toàn mà ngòi nổ còn xa (>1.1s) → cứ xây tiếp, đợi sát giờ mới chạy
+  if(fleeBad&&tmin>1.1&&!L.some(t=>tdist(t,P.x)<t.R*.55))return null;
   return bx;
 }
 const smartOn=()=>CFG.npcAI!==false;
+function nearestFreeY(x,y){ // tìm độ cao trống gần nhất tại cột x
+  let best=y,bd=1e9;
+  for(let r=0;r<=ROWS;r++){const yy=r;if(boxHit(x,yy))continue;const d=Math.abs(yy-y);if(d<bd){bd=d;best=yy}}
+  return best;
+}
 function stepChar(dt,frozen){
   { // CHÓ CANH: 6s không có tiến triển (không di chuyển, không xây thêm, không đánh trúng) → leo cấp giải cứu
     const act=!frozen&&!over&&P.stun<=0&&!(filled>=N)&&P.wave<=0&&!dangerWait;
@@ -719,15 +754,25 @@ function stepChar(dt,frozen){
     if(!act)P.wt=clock;
     const idle=clock-(P.wt||clock);
     if(idle>6&&!P.wl1){P.wl1=1;P.ignAll=clock+15;P.esc=P.face||1;P.escUntil=clock+2} // bỏ qua mob, thử leo/đào
-    if(idle>10&&!P.wl2){ // phương án cuối: nhấc lên mặt đất gần nhất
-      P.wl2=1;poof(P.x,P.y);const cx=clamp(Math.round(P.x+(Math.random()<.5?-3:3)),1,COLS-2);P.x=cx+.5;P.y=colTop(P.x)+.02;P.vx=P.vy=0;poof(P.x,P.y);P.stuck=0;
+    if(idle>10&&!P.wl2){ // phương án cuối: nhấc lên mặt đất gần nhất (chọn cột trống, không đè khối)
+      P.wl2=1;poof(P.x,P.y);
+      let cx=clamp(Math.round(P.x+(Math.random()<.5?-3:3)),1,COLS-2),yy=nearestFreeY(cx+.5,colTop(cx)+.02),best=null;
+      for(let k=0;k<COLS;k++){const tx=clamp(Math.round(P.x+(k%2?1:-1)*Math.ceil(k/2)),1,COLS-2);const ty=nearestFreeY(tx+.5,colTop(tx)+.02);
+        if(ty>0&&!boxHit(tx+.5,ty)){best={x:tx+.5,y:ty};break}}
+      if(best){P.x=best.x;P.y=best.y}else{P.x=cx+.5;P.y=yy}
+      P.vx=P.vy=0;poof(P.x,P.y);P.stuck=0;P.on=true;
     }
     if(idle<1){P.wl1=0;P.wl2=0}
   }
   if(boxHit(P.x,P.y)){ // bị kẹt trong tường (khối rơi/đẩy văng làm lọt vào khối) → đẩy ra chỗ trống gần nhất
     let ok=false;
     for(let d=.05;d<=1.2&&!ok;d+=.05)for(const sg of [1,-1]){const nx=P.x+sg*d;if(nx>.3&&nx<COLS-.3&&!boxHit(nx,P.y)){P.x=nx;ok=true;break}}
-    if(!ok)for(let k=0;k<20&&boxHit(P.x,P.y);k++)P.y+=.25;
+    if(!ok)for(let k=0;k<6&&boxHit(P.x,P.y);k++)P.y+=.25;
+    if(boxHit(P.x,P.y)){ // vẫn kẹt (bị bọc kín) → đào khối quanh thân
+      const c0=Math.floor(P.x-BW),c1=Math.floor(P.x+BW),r0=Math.floor(P.y+.02),r1=Math.floor(P.y+HGT-.02);
+      for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(solid(r,c)){chunks(c+.5,r+.5,grid[r*COLS+c]);kill(r*COLS+c)}
+      settle(clamp(c0,0,COLS-1),clamp(c1,0,COLS-1),Math.max(0,r0-1));
+    }
     P.vx=0;
   }
   P.stun=Math.max(0,P.stun-dt);P.wave=Math.max(0,P.wave-dt);P.cheer=Math.max(0,P.cheer-dt);P.emoT=Math.max(0,P.emoT-dt);
@@ -755,7 +800,7 @@ function stepChar(dt,frozen){
     const dyy=(mob.k==='dragon'?mob.y:mob.y+.9)-(P.y+.9),inR=Math.hypot(dx,dyy)<(mob.k==='dragon'?2.8:2.0);
     want=!inR?(Math.sign(dx)||P.face)*Math.min(10,ad*6+2):0;
     P.fightT=(P.fightT||0)+dt;if(P.fightT>7){mob.ign=clock+10;P.fightT=0} // đánh không tới sau 7s → bỏ qua con này, quay lại xây
-    if(P.on&&mob.k==='dragon'&&mob.y>P.y+2.2&&ad<3&&clock>=(P.jmpCd||0)){P.vy=JUMP;P.on=false;P.jmpCd=clock+.6}
+    if(P.on&&mob.k==='dragon'&&mob.y>P.y+2.2&&ad<3&&clock>=(P.jmpCd||0)&&(P.ceil||0)>1.15){P.vy=JUMP;P.on=false;P.jmpCd=clock+.6}
   }
   if(flee){
     const dx=fx-P.x;want=Math.abs(dx)<.12?0:Math.sign(dx)*Math.min(11,Math.abs(dx)*14+2);if(Math.abs(dx)>.3)P.face=dx>0?1:-1;
@@ -771,6 +816,7 @@ function stepChar(dt,frozen){
       if(P.stuckX>2.6)mineBlock(P.x,P.y+.4);
     }
   }
+  if(P.on)P.ceil=headroom();
   if(st)P.vx*=Math.exp(-(P.on?4.5:.4)*dt);
   else P.vx+=(want-P.vx)*Math.min(1,dt*(P.on?18:7));
   if(frozen)P.vx=0;
@@ -779,7 +825,7 @@ function stepChar(dt,frozen){
   if(boxHit(nx,P.y)){
     if(st){if(Math.abs(P.vx)>5){shake=Math.max(shake,.22);for(let k=0;k<5;k++)spark(P.x+Math.sign(P.vx)*BW,P.y+1,'#ffd23f')}P.vx*=-.4}
     else{
-      if(P.on&&!frozen&&!boxHit(nx,P.y+1.05)){P.vy=JUMP;P.on=false} // tự nhảy lên bậc
+      if(P.on&&!frozen&&!boxHit(nx,P.y+1.05)&&(P.ceil||0)>1.15){P.vy=JUMP;P.on=false} // tự nhảy lên bậc (chỉ khi không có trần thấp)
       else if(!frozen&&T)mineBlock(nx,P.y);
       P.vx=0;
     }
@@ -796,7 +842,7 @@ function stepChar(dt,frozen){
     ny=s;
     if(st&&imp>6){P.vy=imp*.33;P.on=false;P.vx*=.85;shake=Math.max(shake,.12)} // nảy lên khi bị văng
     else{
-      if(imp>20&&smart&&!st){P.stun=.45;emote('💫',.45);shake=Math.max(shake,.2)} // ngã từ trên cao → loạng choạng
+      if(imp>20&&smart&&!st&&clock>(P.settleSafe||0)){P.stun=.45;emote('💫',.45);shake=Math.max(shake,.2)} // ngã từ trên cao → loạng choạng (bỏ qua khi sàn vừa sụp)
       P.vy=0;P.on=true;
     }
   }else P.on=false;
@@ -805,7 +851,7 @@ function stepChar(dt,frozen){
     if(P.on&&clock>=(P.escJ||0)){P.vy=JUMP;P.on=false;P.escBase=Math.floor(P.y+.05);P.escJ=clock+.3}
     if(!P.on&&P.escBase!==undefined&&P.vy<=4&&P.y>=P.escBase+.99){
       const c=Math.floor(P.x),i=P.escBase*COLS+c;
-      if(P.escBase>=0&&!grid[i]&&!overlapCell(P.escBase,c)){put(i);dust(c+.5,P.escBase+1);P.stuckX=0}
+      if(P.escBase>=0&&P.escBase<ROWS&&c>=0&&c<COLS&&!grid[i]&&!overlapCell(P.escBase,c)){put(i);dust(c+.5,P.escBase+1);P.stuckX=0}
       P.escBase=undefined;
     }
   }
@@ -833,7 +879,7 @@ function stepChar(dt,frozen){
     const{r,c}=T;
     const ov=overlapCell(r,c);
     if(ov){
-      if(P.on&&Math.abs(P.x-(c+.5))<.3&&G.kind==='pillar'){P.vy=JUMP;P.on=false} // nhảy cột
+      if(P.on&&Math.abs(P.x-(c+.5))<.3&&G.kind==='pillar'&&(P.ceil===undefined||P.ceil>1.15)){P.vy=JUMP;P.on=false} // nhảy cột
     }else if(P.cd<=0&&Math.hypot(c+.5-P.x,r+.5-(P.y+1))<=REACH){
       put(r*COLS+c);P.cd=1/rate;P.swing=1;P.stuck=0;
       dust(c+.5,r+1);
@@ -841,7 +887,13 @@ function stepChar(dt,frozen){
     P.stuck+=dt;
     if(P.stuck>1.5&&G.lvl<P.y-1.2&&P.on)mineUnder(G);
     if(P.stuck>3.4){ // kẹt hẳn mới dịch chuyển (rất hiếm)
-      poof(P.x,P.y);P.x=G.x;P.y=G.lvl;P.vx=P.vy=0;poof(P.x,P.y);P.stuck=0;
+      poof(P.x,P.y);
+      let tx=G.x,ty=G.lvl;
+      if(boxHit(tx,ty)){ // chỗ đáp bị chiếm → tìm cột trống gần nhất
+        for(let k=1;k<=6;k++){for(const sg of [1,-1]){const cx=clamp(Math.round(G.x+sg*k),1,COLS-2),cy=colTop(cx)+.02;
+          if(!boxHit(cx+.5,cy)){tx=cx+.5;ty=cy;break}}if(!boxHit(tx,ty))break}
+      }
+      P.x=clamp(tx,.3,COLS-.3);P.y=Math.max(0,ty);P.vx=P.vy=0;poof(P.x,P.y);P.stuck=0;
     }
   }
 }
@@ -864,6 +916,12 @@ function mobFall(e,dt){
   if(e.y<=top){e.y=top;e.vy=0;e.on=true}else e.on=false;
 }
 function mobMove(e,dx){
+  const sg=dx>0?1:-1;
+  // bị tường cao chắn: thử chệch lên/xuống một hàng để đi vòng thay vì đứng ì
+  if(colTop(clamp(e.x+dx,.5,COLS-.5))>e.y+1.3&&colTop(clamp(e.x+dx+sg*.9,.5,COLS-.5))>e.y+1.3){
+    if(colTop(e.x+sg*.6)<=e.y+1.3){e.walk+=Math.abs(dx)*.8;return true}
+    return false;
+  }
   const nx=clamp(e.x+dx,.5,COLS-.5),t=colTop(nx);
   if(t>e.y+1.3)return false;
   if(t>e.y+.3&&e.on){e.vy=JUMP;e.on=false}
@@ -912,7 +970,10 @@ function shootFire(e){
 }
 function stepMob(e,dt){
   e.hurt=Math.max(0,e.hurt-dt);
+  // chống "mob bất tử": quá lâu không ai đánh thì tự rã dần (không bịt kín chỗ xây)
+  if(!e.since)e.since=clock;
   if(e.k==='dragon'){
+    if(!e.dead&&clock-e.since>75){e.dead=true;return}
     e.mt+=dt;e.fireCd-=dt;e.t+=dt;const ox=e.x;
     if(e.stun>0)e.stun-=dt;
     if(e.mode==='circle'){
@@ -930,14 +991,20 @@ function stepMob(e,dt){
       if(e.mt>2.8){e.mode='circle';e.mt=0}
     }
     if(Math.abs(e.x-ox)>.001)e.face=e.x>ox?1:-1;
+    if(e.x<-2||e.x>COLS+2||e.y<P.y-6){e.mode='circle';e.mt=0;if(e.x<0)e.x=COLS/2;else if(e.x>COLS)e.x=COLS/2;}
+    if(e.t>90){e.dead=true;return} // rồng bay quá lâu → rút lui
     return;
   }
   const d=P.x-e.x,ad=Math.abs(d);
   if(e.stun>0){e.stun-=dt;e.x=clamp(e.x+e.kv*dt,.5,COLS-.5);e.kv*=Math.exp(-6*dt);mobFall(e,dt);return}
+  // sống quá lâu mà chưa bị hạ (kẹt ở đâu đó / NPC bận xây) → lão hoá rồi tan biến
+  if(clock-e.since>25){e.hp-=dt*.25;if(e.hp<=0){e.dead=true;poof(e.x,e.y,8);return}
+    if(clock-e.since>45){e.dead=true;poof(e.x,e.y,8);return}}
+  e.t+=dt;
   e.face=d>=0?1:-1;
   if(e.k==='zombie'){
     if(ad>1.0)mobMove(e,e.face*1.7*dt);
-    else if(Math.abs(P.y-e.y)<1.7&&clock>=e.atk){e.atk=clock+1.2;hurtNPC(e.x,7,.4)}
+    else if(Math.abs(P.y-e.y)<1.7&&clock>=e.atk){e.atk=clock+.85;hurtNPC(e.x,7,.4)}
   }else{
     if(ad<4.5)mobMove(e,-e.face*2.1*dt);else if(ad>8)mobMove(e,e.face*1.6*dt);
     e.cd-=dt;if(e.cd<=0&&ad<13&&ad>1.5){e.cd=3.4+Math.random()*1.6;shootArrow(e)}
@@ -985,7 +1052,11 @@ function settle(c0,c1,r0){ // trọng lực: khối mất chỗ dựa sẽ RƠI 
     for(let r=r0;r<ROWS;r++){
       const i=r*COLS+c;
       if(!grid[i]){if(r>=r0)gap=true;continue}
-      if(gap){ents.push({k:'fb',x:c+.5,c,y:r,vy:0,v:grid[i],vr:((r*7+c*3)&3)});kill(i)}
+      if(gap){
+        // đánh dấu hàng đang sụp: NPC đứng trên đó sẽ không bị coi là "rơi từ trên cao"
+        if(c>=Math.floor(P.x-BW)-1&&c<=Math.floor(P.x+BW)+1&&r>=P.y-1&&r<=P.y+3)P.settleSafe=clock+.9;
+        ents.push({k:'fb',x:c+.5,c,y:r,vy:0,v:grid[i],vr:((r*7+c*3)&3)});kill(i)
+      }
     }
   }
 }
@@ -1026,7 +1097,9 @@ function stepEnts(dt){
     }
     if(e.k==='tnt'){
       if(e.chain){e.fuse-=dt;if(e.fuse<=0){ents.splice(i,1);explode(e.x,e.y+.5,3.6);continue}}
-      if(!e.land){e.vy=Math.max(-30,e.vy-30*dt);e.y+=e.vy*dt;const s=colTop(e.x);if(e.y<=s){e.y=s;e.land=true;e.vy=0;dust(e.x,s)}}
+      if(!e.land){e.vy=Math.max(-30,e.vy-30*dt);e.y+=e.vy*dt;const s=colTop(e.x);if(e.y<=s){e.y=s;e.land=true;e.vy=0;dust(e.x,s)}
+        else if(e.y<-3){ents.splice(i,1);continue}}
+      if(e.land&&e.fuse>0)e.fuse-=dt;
       else{e.fuse-=dt;if(e.fuse<=0){ents.splice(i,1);explode(e.x,e.y+.5,3.6)}}
     }else{
       e.y+=(colTop(e.x)-e.y)*Math.min(1,dt*16);
@@ -1034,7 +1107,7 @@ function stepEnts(dt){
         const d=P.x-e.x;e.face=d>=0?1:-1;
         e.x=clamp(e.x+e.face*2.3*dt,.5,COLS-.5);e.t+=dt;e.walk+=dt*2.2;
         if(Math.abs(d)<3.2||e.t>4.5){e.hiss=true;e.ht=0}
-      }else{e.ht+=dt;if(e.ht>=1.3){ents.splice(i,1);explode(e.x,e.y+.8,5.6)}}
+      }else{e.ht+=dt;if(e.ht>=1.3||e.t>6){ents.splice(i,1);explode(e.x,e.y+.8,5.6)}}
     }
   }
 }
@@ -1063,7 +1136,7 @@ function updFx(dt){
 
 /* ============ LUẬT CHƠI ============ */
 function setWins(n){const o=wins;wins=n;if(wins>=CFG.goalw&&!over){over=true;$('endT').textContent='ĐẠT '+CFG.goalw+' WIN!';$('end').classList.add('show');releaseAwake();say('Đủ win rồi! Cảm ơn cả nhà, tui tắt live đây, hẹn gặp lại nha!',2)}else winSay(o,n)} // cho phép âm
-function clearTower(){grid.fill(0);rowCnt.fill(0);filled=0;lowRow=0;pops.clear();ents=[];tasks=[];holdT=0;bonusQ=0}
+function clearTower(){grid.fill(0);rowCnt.fill(0);filled=0;lowRow=0;pops.clear();ents=[];tasks=[];holdT=0;bonusQ=0;P.stuck=0;P.stuckX=0;P.esc=0;P.escBase=undefined;P.wl1=P.wl2=0}
 function winTower(){
   confetti(90);flash();
   const vr0=Math.max(0,Math.floor(cam)),vr1=Math.min(ROWS-1,Math.ceil(cam+(V.vis||40)));
@@ -1079,7 +1152,7 @@ function simStep(dt){
   stepChar(dt,clock<freezeUntil);
   stepEnts(dt);
   if(bonusQ>=1&&clock>=bonusAt){bonusAt=clock+.025;if(putSafe())bonusQ--;else bonusQ=0}
-  if(filled>=N){holdT+=dt;if(holdT>=CFG.hold)winTower()}else holdT=0;
+  if(filled>=N&&lowRow>=ROWS){holdT+=dt;if(holdT>=CFG.hold)winTower()}else holdT=0;
 }
 
 /* ============ QUÀ TẶNG ============ */
@@ -2503,7 +2576,7 @@ function toggleDemo(){
     else act(AKEYS[Math.random()*AKEYS.length|0],'Demo');
   },1400);
 }
-function resetPlay(){clearTower();wins=0;over=false;P.x=COLS/2;P.y=0;P.vx=P.vy=0;P.on=true;P.stun=P.rot=P.wave=P.cheer=P.emoT=0;cam=0;boostUntil=freezeUntil=slowUntil=0;$('end').classList.remove('show')}
+function resetPlay(){clearTower();wins=0;over=false;P.x=COLS/2;P.y=0;P.vx=P.vy=0;P.on=true;P.stun=P.rot=P.rotv=P.wave=P.cheer=P.emoT=P.emoL=0;P.stuck=P.stuckX=P.esc=P.escBase=P.wl1=P.wl2=P.escUntil=P.dd=P.ddUntil=P.fleeT=P.ignAll=P.fightT=P.cd=P.swing=0;P.inv=P.jmpCd=P.hitCd=P.atkCd=P.ignAll=P.ceil=0;P.wt=P.wx=P.wy=undefined;P.settleSafe=0;cam=0;shake=0;boostUntil=freezeUntil=slowUntil=0;dangerWait=false;fleeX=null;fleeUntil=0;shoot=null;parts.length=0;rings.length=0;ftexts.length=0;ents.length=0;tasks.length=0;holdT=0;bonusQ=0;$('end').classList.remove('show')}
 function resetGame(){resetPlay();likesTotal=0;roomLikes=0;closeSet()}
 function clearBoards(){tops.clear();likeTop.clear();saveBoards();renderTop();toast('✔ Đã xoá 2 bảng xếp hạng')}
 window.handleGift=gift;window.handleComment=comment;window.handleLike=like;
