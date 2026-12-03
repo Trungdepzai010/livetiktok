@@ -802,7 +802,7 @@ function stepChar(dt,frozen){
   if(flee){P.fleeT=clock;if(P.emoT<=0)emote(fleeBad?'😱':'❗',.8)}
   const rate=CFG.rate*(clock<boostUntil?5:1)*(clock<slowUntil?.25:1),vmax=Math.min(30,6+rate*1.1);
   let T=(frozen||over||st||flee||P.wave>0)?null:pickTarget();let want=0,G=null;
-  const mob=(smart&&!st&&!frozen&&!over&&!flee&&P.wave<=0)?pickMob():null;
+  const mob=(smart&&!st&&!frozen&&!over&&!flee&&P.wave<=0&&!(clock<(P.buildWind||0)))?pickMob():null;
   if(mob)T=null;
   if(T&&L.length&&pathRisk(L,P.x,goalFor(T).x)){T=null;dangerWait=true} // đường tới chỗ làm nằm trong vùng nổ → đứng đợi
   if(T){
@@ -817,10 +817,16 @@ function stepChar(dt,frozen){
   if(!mob)P.fightT=0;
   if(mob){
     const dx=mob.x-P.x,ad=Math.abs(dx);P.face=dx>=0?1:-1;
-    const dyy=(mob.k==='dragon'?mob.y:mob.y+.9)-(P.y+.9),inR=Math.hypot(dx,dyy)<(mob.k==='dragon'?2.8:2.0);
-    want=!inR?(Math.sign(dx)||P.face)*Math.min(10,ad*6+2):0;
-    P.fightT=(P.fightT||0)+dt;if(P.fightT>7){mob.ign=clock+10;P.fightT=0} // đánh không tới sau 7s → bỏ qua con này, quay lại xây
+    const rng=mob.k==='dragon'?2.8:2.0,hitR=mob.k==='dragon'?3.3:2.4;
+    const dyy=(mob.k==='dragon'?mob.y:mob.y+.9)-(P.y+.9),inR=Math.hypot(dx,dyy)<rng;
+    // đã sát thì đứng đánh; chưa sát thì nhích tối đa 1.2 ô (không rời tháp để đuổi)
+    want=!inR?(Math.sign(dx)||P.face)*Math.min(5,Math.max(0,ad-1.6)*4+1):0;
+    P.fightT=(P.fightT||0)+dt;
+    // đánh 2.5s mà không tới được → bỏ con này, xây tiếp (nó tự rã)
+    if((P.fightT||0)>2.5||ad>4.2){mob.ign=clock+(ad>8?14:7);P.fightT=0;P.buildWind=clock+1.2}
     if(P.on&&mob.k==='dragon'&&mob.y>P.y+2.2&&ad<3&&clock>=(P.jmpCd||0)&&(P.ceil||0)>1.15){P.vy=JUMP;P.on=false;P.jmpCd=clock+.6}
+    // đánh luôn con đang trong tầm (không phụ thuộc hướng đi)
+    if(clock>=(P.hitCd||0)&&Math.hypot(dx,dyy)<hitR){P.hitCd=clock+.4;P.fightT=0;P.wp=1;P.swing=1;hitMob(mob,mob.k==='dragon'?2:1,dx>=0?1:-1)}
   }
   if(flee){
     const dx=fx-P.x;want=Math.abs(dx)<.12?0:Math.sign(dx)*Math.min(11,Math.abs(dx)*14+2);if(Math.abs(dx)>.3)P.face=dx>0?1:-1;
@@ -966,16 +972,22 @@ function hitMob(e,dmg,dir){
     }else{
       poof(e.x,e.y,10);for(let k=0;k<8;k++)spark(e.x,e.y+1,e.k==='zombie'?'#6fcf55':'#e6e6e6');
       if(Math.random()<.5)npcCheer();
+      P.buildWind=clock+1.8;P.fightT=0; // hạ xong → tranh thủ xây tiếp, đừng đuổi con kế
     }
   }
 }
 function pickMob(){
+  // CHIẾN THUẬT VỪA ĐÁNH VỪA XÂY: chỉ đánh con ĐANG ĐE DOẠ NGAY (quá gần),
+  // còn lại cứ xây — mob ở xa tự rã theo thời gian, không cần đi săn.
   let b=null,bd=1e9;
   for(const e of ents){
     if(!isMob(e)||(e.ign||0)>clock||P.ignAll>clock)continue;
-    if(e.k==='dragon'&&!((e.mode==='strafe'||e.mode==='dive')&&e.y<P.y+6))continue;
     const dx=Math.abs(e.x-P.x),dy=Math.abs(e.y-P.y);
-    if(dx>11||(e.k!=='dragon'&&dy>5))continue;
+    // con cùng tầng & sát bên = mối nguy thật
+    const near=dx<3.2&&dy<2.2;
+    // rồng: chỉ đánh khi nó đang lao xuống gần
+    const drag=e.k==='dragon'&&(e.mode==='strafe'||e.mode==='dive')&&e.y<P.y+3.5&&dx<4;
+    if(!near&&!drag)continue;
     const d=dx+dy*.5;if(d<bd){bd=d;b=e}
   }
   return b;
