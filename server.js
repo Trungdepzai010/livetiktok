@@ -113,6 +113,7 @@ export class Room {
   emit(one) {
     let out;
     try { out = this.norm(one) } catch (e) { console.error('normalize', e); return }
+    if (out && out.type === 'gift' && out.id != null && this.cfg.gifts) this.cfg.gifts.set(String(out.id), { id: out.id, name: out.name, diamond_count: out.diamonds, icon: out.img });
     if (out) { if (process.env.DEBUG) console.log(JSON.stringify(out)); this.send(out) }
     else if (out === undefined) {
       const ev = String(one?.event ?? one?.type ?? '?');
@@ -133,10 +134,19 @@ export class Room {
     conn.on('streamEnd', () => lost('Live đã kết thúc', 20000));
     conn.on('error', e => { if (alive()) console.error(`[${this.id}] lỗi`, String(e?.message || e).slice(0, 200)) });
     this.status(`Đang nối @${this.id}…`);
-    Promise.resolve().then(() => conn.connect()).then(() => { if (alive()) { this.connected = true; this.status(`Đã nối @${this.id}`) } })
+    Promise.resolve().then(() => conn.connect()).then(() => { if (alive()) { this.connected = true; this.blk = 0; this.status(`Đã nối @${this.id}`) } })
       .catch(e => {
         const m = String(e?.message || e);
         const off = /offline|not live|isn't live|LIVE_END|UserOffline/i.test(m + ' ' + (e?.name || ''));
+        const blocked = /DEVICE_BLOCKED|blocked/i.test(m);
+        if (blocked) { // TikTok từ chối thiết bị/IP: thử lại vài lần liên tiếp (mỗi lần xin thiết bị mới), hết lượt thì nghỉ lâu
+          this.blk = (this.blk || 0) + 1;
+          const quick = this.blk <= 6;
+          lost(quick ? `TikTok chặn (DEVICE_BLOCKED), thử lại lần ${this.blk}/6…`
+                     : 'TikTok đang chặn IP của server (DEVICE_BLOCKED). Nghỉ 2 phút rồi thử lại. Xem hướng dẫn: đổi nơi chạy server hoặc dùng PROXY_URL', quick ? 3000 : 120000);
+          if (!quick) this.blk = 0;
+          return;
+        }
         lost(off ? `@${this.id} chưa bật live (hoặc không thấy phòng live)` : 'Không nối được TikTok: ' + m.slice(0, 160), off ? 15000 : 12000);
       });
   }
@@ -216,6 +226,30 @@ export async function handleGifts(url, res, { token = '', key = '', fetchFn = gl
     res.writeHead(200, cors); res.end(cache.body);
   } catch (e) { console.error('gifts', e?.message || e); res.writeHead(502, cors); res.end('{"error":"fetch failed"}') }
 }
+// Danh sách quà ở chế độ connector: thử lấy từ thư viện + gộp các quà đã thấy trong live (có ảnh)
+export async function handleGiftsConnector(url, res, { token = '', lib = null, seen = new Map(), cache = {} } = {}) {
+  const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+  if (token && url.searchParams.get('token') !== token) { res.writeHead(401, cors); return res.end('{"error":"bad token"}') }
+  if (!cache.map || Date.now() - cache.t > 6 * 3600e3) {
+    const map = new Map();
+    try {
+      if (lib?.TikTokLiveConnection) {
+        const c = new lib.TikTokLiveConnection('tiktok');
+        const arr = await Promise.race([Promise.resolve(c.fetchAvailableGifts?.()), new Promise((_, rj) => setTimeout(() => rj(new Error('timeout')), 12000))]);
+        for (const g of (Array.isArray(arr) ? arr : [])) {
+          const name = g?.name ?? g?.giftName, id = g?.id ?? g?.giftId;
+          if (!name || id == null) continue;
+          map.set(String(id), { id, name, diamond_count: num(g.diamondCount, g.diamond_count), icon: pickUrl(g.image) || pickUrl(g.icon) || pickUrl(g.giftPictureUrl) || '' });
+        }
+      }
+    } catch (e) { console.error('gifts(connector)', String(e?.message || e).slice(0, 150)) }
+    cache.map = map; cache.t = Date.now();
+  }
+  const all = new Map(cache.map);
+  for (const [k, v] of seen) all.set(k, { ...(all.get(k) || {}), ...v, icon: v.icon || all.get(k)?.icon || '' });
+  if (!all.size) { res.writeHead(404, cors); return res.end('{"error":"chua co danh sach qua"}') }
+  res.writeHead(200, cors); res.end(JSON.stringify({ data: { gifts: [...all.values()] } }));
+}
 async function makeEdgeGen() {
   try {
     const mod = await import('node-edge-tts');
@@ -233,9 +267,15 @@ export function makeConfig(env = process.env, lib = null) {
   const mode = String(env.SOURCE || 'connector').toLowerCase() === 'tiktools' ? 'tiktools' : 'connector';
   if (mode === 'connector') {
     const key = env.EULER_API_KEY || '';
-    return { mode, connector: id => {
+    const gifts = new Map();
+  return { mode, gifts, connector: id => {
       if (!lib?.TikTokLiveConnection) throw new Error('chưa cài tiktok-live-connector (kiểm tra package.json)');
-      return new lib.TikTokLiveConnection(id, { ...(key ? { signApiKey: key } : {}), enableExtendedGiftInfo: false, processInitialData: false });
+      const opts = { ...(key ? { signApiKey: key } : {}), enableExtendedGiftInfo: false, processInitialData: false };
+      if (env.PROXY_URL && lib.proxyAgent) { // thử nghiệm: đi qua proxy (nên dùng proxy dân cư) để tránh bị TikTok chặn IP trung tâm dữ liệu
+        const ag = new lib.proxyAgent(env.PROXY_URL);
+        opts.webClientOptions = { httpsAgent: ag, httpAgent: ag }; opts.wsClientOptions = { agent: ag };
+      }
+      return new lib.TikTokLiveConnection(id, opts);
     } };
   }
   const BASE = env.UPSTREAM_URL || 'wss://api.tik.tools';
@@ -252,6 +292,7 @@ async function start() {
   let lib = null;
   if (String(process.env.SOURCE || 'connector').toLowerCase() !== 'tiktools') {
     try { lib = await import('tiktok-live-connector') } catch (e) { console.error('⚠ Không nạp được tiktok-live-connector:', e?.message || e) }
+    if (lib && process.env.PROXY_URL) { try { lib = { ...lib, proxyAgent: (await import('https-proxy-agent')).HttpsProxyAgent } } catch (e) { console.error('⚠ Không nạp được https-proxy-agent:', e?.message || e) } }
   }
   const cfg = makeConfig(process.env, lib);
   console.log('Nguồn dữ liệu:', cfg.mode);
@@ -262,6 +303,7 @@ async function start() {
   const server = http.createServer((req, res) => {
     let u; try { u = new URL(req.url, 'http://x') } catch { u = null }
     if (u && u.pathname === '/tts') return handleTTS(u, res, { token: TOKEN, gen: ttsGen, cache: ttsCache });
+    if (u && u.pathname === '/gifts' && cfg.mode === 'connector') return handleGiftsConnector(u, res, { token: TOKEN, lib, seen: cfg.gifts, cache: giftCache });
     if (u && u.pathname === '/gifts') return handleGifts(u, res, { token: TOKEN, key: process.env.UPSTREAM_KEY || process.env.TIKTOOLS_API_KEY || '', cache: giftCache });
     res.writeHead(200, { 'content-type': 'text/plain' }); res.end('relay ok');
   });
