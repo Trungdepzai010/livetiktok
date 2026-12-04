@@ -1,6 +1,11 @@
-// Server trung gian: dịch vụ TikTok LIVE (JSON qua WebSocket) -> chuẩn hoá -> game
+// Server trung gian: nguồn dữ liệu TikTok LIVE -> chuẩn hoá -> game
+// Có 2 nguồn (biến SOURCE):
+//   SOURCE=connector (MẶC ĐỊNH, MIỄN PHÍ, không cần key): thư viện tiktok-live-connector tự nối thẳng TikTok
+//   SOURCE=tiktools : dùng dịch vụ tik.tools (cần UPSTREAM_KEY còn hạn)
 // Biến môi trường (đặt trên Railway → Variables):
-//   UPSTREAM_KEY  : API key của dịch vụ nguồn (tik.tools). Có thể để trống nếu dịch vụ cho chạy ẩn danh.
+//   SOURCE        : connector (mặc định) | tiktools
+//   EULER_API_KEY : (tuỳ chọn, chỉ cho SOURCE=connector) key Euler Stream để tăng giới hạn ký; để trống vẫn chạy
+//   UPSTREAM_KEY  : API key của dịch vụ nguồn (chỉ dùng khi SOURCE=tiktools).
 //   UPSTREAM_URL  : (tuỳ chọn) địa chỉ WebSocket nguồn, mặc định wss://api.tik.tools
 //   TOKEN         : (tuỳ chọn) mã bảo vệ, game phải gửi đúng mới được dùng
 //   PORT          : cổng (Railway tự đặt)
@@ -105,9 +110,40 @@ export class Room {
     this.retryT = null; this.idleT = null; this.closed = false;
     this.norm = makeNormalizer(); this.seen = new Set();
   }
+  emit(one) {
+    let out;
+    try { out = this.norm(one) } catch (e) { console.error('normalize', e); return }
+    if (out) { if (process.env.DEBUG) console.log(JSON.stringify(out)); this.send(out) }
+    else if (out === undefined) {
+      const ev = String(one?.event ?? one?.type ?? '?');
+      if (!this.seen.has(ev)) { this.seen.add(ev); console.log(`[${this.id}] sự kiện bỏ qua: ${ev}`) }
+    }
+  }
+  // Nguồn "connector": thư viện tiktok-live-connector nối thẳng TikTok (miễn phí)
+  openConnector() {
+    if (this.up || this.closed) return;
+    let conn;
+    try { conn = this.cfg.connector(this.id) } catch (e) { this.status('Lỗi tạo kết nối: ' + String(e?.message || e).slice(0, 150)); this.retry(15000); return }
+    this.up = conn; const me = conn;
+    const alive = () => this.up === me;
+    for (const ev of ['gift', 'like', 'member', 'chat', 'follow', 'share'])
+      conn.on(ev, d => { if (alive()) this.emit({ event: ev, data: d }) });
+    const lost = (why, ms) => { if (!alive()) return; this.up = null; this.connected = false; this.status(why); try { me.disconnect?.() } catch {} this.retry(ms) };
+    conn.on('disconnected', () => lost('Mất kết nối TikTok, đang nối lại…', 8000));
+    conn.on('streamEnd', () => lost('Live đã kết thúc', 20000));
+    conn.on('error', e => { if (alive()) console.error(`[${this.id}] lỗi`, String(e?.message || e).slice(0, 200)) });
+    this.status(`Đang nối @${this.id}…`);
+    Promise.resolve().then(() => conn.connect()).then(() => { if (alive()) { this.connected = true; this.status(`Đã nối @${this.id}`) } })
+      .catch(e => {
+        const m = String(e?.message || e);
+        const off = /offline|not live|isn't live|LIVE_END|UserOffline/i.test(m + ' ' + (e?.name || ''));
+        lost(off ? `@${this.id} chưa bật live (hoặc không thấy phòng live)` : 'Không nối được TikTok: ' + m.slice(0, 160), off ? 15000 : 12000);
+      });
+  }
   send(obj) { const s = JSON.stringify(obj); for (const c of this.clients) if (c.readyState === 1) c.send(s) }
   status(msg) { console.log(`[${this.id}] ${msg}`); this.send({ type: 'status', msg }) }
   open() {
+    if (this.cfg.mode === 'connector') return this.openConnector();
     if (this.up || this.closed) return;
     const url = this.cfg.upstream(this.id);
     let up;
@@ -123,29 +159,21 @@ export class Room {
       this.retry();
     });
   }
-  retry() {
+  retry(ms = 6000) {
     if (this.closed || this.retryT || !this.clients.size) return;
-    this.retryT = setTimeout(() => { this.retryT = null; this.open() }, 6000);
+    this.retryT = setTimeout(() => { this.retryT = null; this.open() }, ms);
   }
   onMsg(data) {
     if (typeof data !== 'string') { if (!this.seen.has('#bin')) { this.seen.add('#bin'); this.status('Nguồn gửi dữ liệu nhị phân – server chưa đọc được') } return }
     let m; try { m = JSON.parse(data) } catch { return }
-    for (const one of (Array.isArray(m) ? m : [m])) {
-      let out;
-      try { out = this.norm(one) } catch (e) { console.error('normalize', e); continue }
-      if (out) { if (process.env.DEBUG) console.log(JSON.stringify(out)); this.send(out) }
-      else if (out === undefined) {
-        const ev = String(one?.event ?? one?.type ?? '?');
-        if (!this.seen.has(ev)) { this.seen.add(ev); console.log(`[${this.id}] sự kiện bỏ qua: ${ev}`); }
-      }
-    }
+    for (const one of (Array.isArray(m) ? m : [m])) this.emit(one);
   }
   add(ws) { this.clients.add(ws); clearTimeout(this.idleT); this.idleT = null; if (!this.up) this.open(); else this.send({ type: 'status', msg: this.connected ? `Đã nối @${this.id}` : `Đang nối @${this.id}…` }) }
   remove(ws, onEmpty) {
     this.clients.delete(ws);
     if (!this.clients.size) this.idleT = setTimeout(() => { if (!this.clients.size) { this.close(); onEmpty?.() } }, 60000);
   }
-  close() { this.closed = true; clearTimeout(this.retryT); clearTimeout(this.idleT); try { this.up?.close() } catch {} this.up = null }
+  close() { this.closed = true; clearTimeout(this.retryT); clearTimeout(this.idleT); try { this.cfg.mode === 'connector' ? this.up?.disconnect?.() : this.up?.close() } catch {} this.up = null }
 }
 
 /* ---------- giọng đọc Microsoft (miễn phí, qua thư viện node-edge-tts) ---------- */
@@ -201,10 +229,18 @@ async function makeEdgeGen() {
 }
 
 /* ---------- server ---------- */
-export function makeConfig(env = process.env) {
+export function makeConfig(env = process.env, lib = null) {
+  const mode = String(env.SOURCE || 'connector').toLowerCase() === 'tiktools' ? 'tiktools' : 'connector';
+  if (mode === 'connector') {
+    const key = env.EULER_API_KEY || '';
+    return { mode, connector: id => {
+      if (!lib?.TikTokLiveConnection) throw new Error('chưa cài tiktok-live-connector (kiểm tra package.json)');
+      return new lib.TikTokLiveConnection(id, { ...(key ? { signApiKey: key } : {}), enableExtendedGiftInfo: false, processInitialData: false });
+    } };
+  }
   const BASE = env.UPSTREAM_URL || 'wss://api.tik.tools';
   const KEY = env.UPSTREAM_KEY || env.TIKTOOLS_API_KEY || '';
-  return { upstream: id => { const u = new URL(BASE); u.searchParams.set('uniqueId', id); if (KEY) u.searchParams.set('apiKey', KEY); return u.toString() } };
+  return { mode, upstream: id => { const u = new URL(BASE); u.searchParams.set('uniqueId', id); if (KEY) u.searchParams.set('apiKey', KEY); return u.toString() } };
 }
 
 async function start() {
@@ -213,9 +249,14 @@ async function start() {
   process.on('unhandledRejection', e => console.error('unhandledRejection', e));
   const TOKEN = process.env.TOKEN || '';
   const PORT = Number(process.env.PORT) || 8080;
-  const cfg = makeConfig();
-  if (typeof globalThis.WebSocket !== 'function') console.error('⚠ Node quá cũ: cần Node 22+ (đặt "engines": {"node":"22.x"} trong package.json)');
-  if (!process.env.UPSTREAM_KEY && !process.env.TIKTOOLS_API_KEY) console.warn('⚠ Chưa đặt UPSTREAM_KEY – sẽ thử chạy không có key.');
+  let lib = null;
+  if (String(process.env.SOURCE || 'connector').toLowerCase() !== 'tiktools') {
+    try { lib = await import('tiktok-live-connector') } catch (e) { console.error('⚠ Không nạp được tiktok-live-connector:', e?.message || e) }
+  }
+  const cfg = makeConfig(process.env, lib);
+  console.log('Nguồn dữ liệu:', cfg.mode);
+  if (cfg.mode === 'tiktools' && typeof globalThis.WebSocket !== 'function') console.error('⚠ Node quá cũ: cần Node 22+ (đặt "engines": {"node":"22.x"} trong package.json)');
+  if (cfg.mode === 'tiktools' && !process.env.UPSTREAM_KEY && !process.env.TIKTOOLS_API_KEY) console.warn('⚠ Chưa đặt UPSTREAM_KEY – sẽ thử chạy không có key.');
 
   const ttsGen = await makeEdgeGen(), ttsCache = new Map(), giftCache = {};
   const server = http.createServer((req, res) => {
