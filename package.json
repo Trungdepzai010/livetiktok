@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "ws": "^8.18.0",
-    "node-edge-tts": "^1.2.8"
+    "node-edge-tts": "^1.2.8",
+    "tiktok-live-connector": "^2.4.0"
   }
 }
