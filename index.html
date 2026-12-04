@@ -293,10 +293,10 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
     <section class="sec" data-s="conn">
       <div class="card">
         <h4>🔌 Kết nối TikTok <small>nguồn dữ liệu live</small></h4>
-        <label class="fld"><span>Địa chỉ WebSocket <em>(tik.tools hoặc link Railway)</em></span><input id="ws" placeholder="wss://api.tik.tools  (hoặc link Railway)" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+        <label class="fld"><span>Địa chỉ server <em>(link Railway, đổi https:// thành wss://)</em></span><input id="ws" placeholder="wss://ten-app.up.railway.app" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
         <label class="fld"><span>Tên TikTok đang live</span><input id="uid" placeholder="@tên TikTok đang live" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
         <div class="g2">
-          <label class="fld"><span>API key tik.tools</span><input id="tkey" placeholder="Chỉ khi nối thẳng" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+          <label class="fld" style="display:none"><span>API key (không dùng)</span><input id="tkey" placeholder="" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
           <label class="fld"><span>Mã bảo vệ Railway</span><input id="token" placeholder="Không có thì để trống" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
         </div>
         <div class="hint">Game <b>không</b> tự kết nối khi mở. Bấm “Lưu &amp; kết nối” ở thanh dưới (hoặc chạm nút trạng thái trên màn hình) khi bắt đầu live.</div>
@@ -434,7 +434,7 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
       <div class="card">
         <h4>📡 Bộ đếm sự kiện nhận từ TikTok</h4>
         <div id="evmon" class="mono">(chưa có gì – chưa nhận sự kiện nào)</div>
-        <div class="hint" style="margin-top:8px">Nếu follow/share không thấy dòng “follow”/“share” ở đây → TikTok/tik.tools chưa gửi sự kiện đó về (không phải lỗi game).</div>
+        <div class="hint" style="margin-top:8px">Nếu follow/share không thấy dòng “follow”/“share” ở đây → TikTok chưa gửi sự kiện đó về (không phải lỗi game).</div>
       </div>
       <div class="card">
         <h4>🐞 Tin nhắn nhận được (debug)</h4>
@@ -1347,27 +1347,19 @@ function parseGifts(j){
 }
 async function loadCatalog(){
   const msg=t=>{$('gmsg').textContent=t};
-  const key=(($('tkey')&&$('tkey').value)||CFG.key||CFG.token||'').trim();
   msg('⏳ Đang tải danh sách quà…');
   let list=[],err='';
-  if(key){
+  let b=String(($('tts')&&$('tts').value.trim())||CFG.ttsurl||($('ws')&&$('ws').value.trim())||CFG.ws||'').trim();
+  if(!b)err='chưa nhập địa chỉ server Railway';
+  else{
+    b=b.replace(/^wss:/i,'https:').replace(/^ws:/i,'http:').replace(/[?#].*$/,'').replace(/\/+$/,'');if(!/^https?:/i.test(b))b='https://'+b;
     try{
-      const r=await fetch('https://api.tik.tools/webcast/gift_info',{headers:{'x-api-key':key}});
-      if(r.ok)list=parseGifts(await r.json());else err='tik.tools trả mã '+r.status+(r.status===402||r.status===403?' (gói hiện tại có thể chưa cho tải danh sách quà, cần Pro+)':'');
-    }catch(e){err='trình duyệt không gọi trực tiếp được tik.tools'}
-  }else err='chưa nhập API key tik.tools (ô 3)';
-  if(!list.length){
-    let b=String(($('tts')&&$('tts').value.trim())||CFG.ttsurl||CFG.ws||'').trim();
-    if(b&&!/tik\.tools/i.test(b)){
-      b=b.replace(/^wss:/i,'https:').replace(/^ws:/i,'http:').replace(/[?#].*$/,'').replace(/\/+$/,'');if(!/^https?:/i.test(b))b='https://'+b;
-      try{
-        const tk=($('token')&&$('token').value.trim())||CFG.token;
-        const r=await fetch(b+'/gifts'+(tk?'?token='+encodeURIComponent(tk):''));
-        if(r.ok)list=parseGifts(await r.json());else err+=(err?' · ':'')+'Railway trả mã '+r.status;
-      }catch(e){err+=(err?' · ':'')+'không gọi được Railway'}
-    }
+      const tk=($('token')&&$('token').value.trim())||CFG.token;
+      const r=await fetch(b+'/gifts'+(tk?'?token='+encodeURIComponent(tk):''));
+      if(r.ok)list=parseGifts(await r.json());else err='server trả mã '+r.status+(r.status===404||r.status===503?' (server chưa có danh sách – quà nào xuất hiện trong live sẽ tự được thêm vào)':'');
+    }catch(e){err='không gọi được server Railway'}
   }
-  if(!list.length){msg('✖ Không tải được: '+err+'. Vẫn dùng được: quà nào xuất hiện trong live thì game tự lấy ảnh.');return}
+  if(!list.length){msg('✖ Chưa tải được: '+err+'. Vẫn dùng được: quà nào xuất hiện trong live thì game tự lấy ảnh.');return}
   setGcat(list);try{localStorage.setItem('lapdat3.gcat',JSON.stringify(list))}catch(e){}
   msg('✔ Đã tải '+list.length+' quà (có tên, ID, xu, ảnh). Gõ tên hoặc ID quà là tự nhận.');
   renderLegend();renderChips();
@@ -1795,8 +1787,8 @@ function connect(manual){
   if(sock){const o=sock;sock=null;o.onopen=o.onclose=o.onerror=o.onmessage=null;try{o.close()}catch(e){}}
   const url=wsURL();
   if(!url){conn(false);return}
-  if(/eulerstream\.com/i.test(url)){dbg('✖ Link Euler trực tiếp là dữ liệu nhị phân → game không đọc được. Dùng wss://api.tik.tools hoặc server Railway.');conn(false);return}
-  if(/tik\.tools/i.test(url)&&!/apiKey=/.test(url)){dbg('✖ Thiếu API key tik.tools (ô thứ 3)');conn(false);return}
+  if(/eulerstream\.com/i.test(url)){dbg('✖ Link Euler không dùng được. Hãy dùng link server Railway (wss://…up.railway.app).');conn(false);return}
+  if(/tik\.tools/i.test(url)){dbg('✖ tik.tools đã hết hạn. Hãy dùng link server Railway (wss://…up.railway.app).');conn(false);return}
   if(!CFG.uid){dbg('✖ Chưa nhập tên TikTok');conn(false);return}
   let me;try{me=new WebSocket(url)}catch(e){dbg('Lỗi URL: '+e.message);return}
   sock=me;
