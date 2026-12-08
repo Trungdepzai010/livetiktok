@@ -233,9 +233,14 @@ export async function handleGiftsConnector(url, res, { token = '', lib = null, s
   if (!cache.map || Date.now() - cache.t > 6 * 3600e3) {
     const map = new Map();
     try {
-      if (lib?.TikTokLiveConnection) {
-        const c = new lib.TikTokLiveConnection('tiktok');
-        const arr = await Promise.race([Promise.resolve(c.fetchAvailableGifts?.()), new Promise((_, rj) => setTimeout(() => rj(new Error('timeout')), 12000))]);
+      const uid = (url.searchParams.get('uniqueId') || '').replace(/^@/, '').trim();
+      if (lib?.TikTokLiveConnection && uid) {
+        // cần roomId của live thật mới lấy được danh sách quà
+        const c = new lib.TikTokLiveConnection(uid, { enableExtendedGiftInfo: true, processInitialData: false });
+        const w = (p) => Promise.race([Promise.resolve(p), new Promise((_, rj) => setTimeout(() => rj(new Error('timeout')), 12000))]);
+        const rid = await w(c.fetchRoomId());
+        c.webClient.roomId = rid;
+        const arr = await w(c.fetchAvailableGifts());
         for (const g of (Array.isArray(arr) ? arr : [])) {
           const name = g?.name ?? g?.giftName, id = g?.id ?? g?.giftId;
           if (!name || id == null) continue;
@@ -300,12 +305,22 @@ async function start() {
   if (cfg.mode === 'tiktools' && !process.env.UPSTREAM_KEY && !process.env.TIKTOOLS_API_KEY) console.warn('⚠ Chưa đặt UPSTREAM_KEY – sẽ thử chạy không có key.');
 
   const ttsGen = await makeEdgeGen(), ttsCache = new Map(), giftCache = {};
+  let gcache = { html: '', at: 0 };   // đệm index.html (chỉ đọc lại khi request tới)
   const server = http.createServer((req, res) => {
     let u; try { u = new URL(req.url, 'http://x') } catch { u = null }
     if (u && u.pathname === '/tts') return handleTTS(u, res, { token: TOKEN, gen: ttsGen, cache: ttsCache });
     if (u && u.pathname === '/gifts' && cfg.mode === 'connector') return handleGiftsConnector(u, res, { token: TOKEN, lib, seen: cfg.gifts, cache: giftCache });
     if (u && u.pathname === '/gifts') return handleGifts(u, res, { token: TOKEN, key: process.env.UPSTREAM_KEY || process.env.TIKTOOLS_API_KEY || '', cache: giftCache });
-    res.writeHead(200, { 'content-type': 'text/plain' }); res.end('relay ok');
+    // phục vụ game (index.html) để mở thẳng bằng link Railway / localhost
+    if (u && (u.pathname === '/' || u.pathname === '/index.html')) {
+      let html = '';
+      try { html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8'); gcache = { html, at: Date.now() } }
+      catch (e) { if (gcache.html && Date.now() - gcache.at < 5000) html = gcache.html;
+        else { res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('không đọc được index.html: ' + (e?.message || e)) } }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+      return res.end(html);
+    }
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); res.end('relay ok');
   });
   const wss = new WebSocketServer({ server });
   const rooms = new Map();
