@@ -1534,7 +1534,8 @@ async function loadCatalog(){
     b=b.replace(/^wss:/i,'https:').replace(/^ws:/i,'http:').replace(/[?#].*$/,'').replace(/\/+$/,'');if(!/^https?:/i.test(b))b='https://'+b;
     try{
       const tk=($('token')&&$('token').value.trim())||CFG.token;
-      const r=await fetch(b+'/gifts'+(tk?'?token='+encodeURIComponent(tk):''));
+      const qs=[tk?'token='+encodeURIComponent(tk):'',CFG.uid?'uniqueId='+encodeURIComponent(String(CFG.uid).replace(/^@/,'')):''].filter(Boolean).join('&');
+      const r=await fetch(b+'/gifts'+(qs?'?'+qs:''));
       if(r.ok)list=parseGifts(await r.json());else err='server trả mã '+r.status+(r.status===404||r.status===503?' (server chưa có danh sách – quà nào xuất hiện trong live sẽ tự được thêm vào)':'');
     }catch(e){err='không gọi được server Railway'}
   }
