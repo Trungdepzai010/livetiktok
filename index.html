@@ -319,6 +319,14 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
   text-shadow:0 3px 14px rgba(0,0,0,.95),0 0 22px rgba(0,0,0,.9);
   line-height:1.25;overflow-wrap:anywhere;word-break:break-word;margin:0}
 #race .rwin .w3{font-size:12.5px;font-weight:800;color:#fff;opacity:.95;margin-top:2px;text-shadow:0 2px 8px #000}
+#race .rjoin{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);height:34px;
+  display:flex;gap:7px;justify-content:center;align-items:center;pointer-events:none;padding:0 8px;background:none}
+#race .rjoin button{pointer-events:auto;flex:0 0 auto;max-width:46vw;height:32px;padding:0 13px;border-radius:999px;font-size:11px;font-weight:900;white-space:nowrap;
+  font-family:inherit;border:1px solid rgba(37,244,238,.5);background:rgba(8,12,28,.88);color:#7ff5f0;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.5)}
+#race .rjoin button:disabled{opacity:.4;border-color:rgba(255,255,255,.14);color:#8b93b5}
+#race .rjoin #rcStart{border-color:rgba(124,252,0,.55);color:#b6ff7a}
+#race .rjoin #rcStart:disabled{border-color:rgba(255,255,255,.14);color:#8b93b5}
 #race .rhelp{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 30px);
   text-align:center;font-size:10.5px;font-weight:700;color:#cfd6f0;background:rgba(10,12,30,.75);border:1px solid rgba(255,255,255,.12);
   border-radius:999px;padding:5px 12px;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
@@ -406,6 +414,7 @@ body.racing{background:#05070f}
   <div class="cnt" id="rcCount"></div>
   <div class="flashmsg" id="rcFlash"></div>
   <div class="rwin" id="rcWin"><div class="w1" id="rcWinE"></div><div class="w2" id="rcWinT"></div><div class="w3" id="rcWinS"></div></div>
+  <div class="rjoin" id="rcJoin"><button type="button" id="rcJoinB" onclick="raceTapJoin()">＋ Tham gia đua</button><button type="button" id="rcStart" onclick="raceStartCountdown()" disabled>◆ BẮT ĐẦU ĐUA (0)</button></div>
   <div class="rhelp" id="rcHelp">Tap để tăng tốc</div>
   <div class="rfx" id="rcFx"></div>
 </div>
@@ -414,7 +423,7 @@ body.racing{background:#05070f}
 <div id="set" role="dialog" aria-modal="true" aria-label="Cài đặt">
   <div class="sh">
     <div class="grab"></div>
-    <div class="sh-t"><span class="logo">🧱</span><div><b>Cài đặt</b><small>Lắp Đất 3D Live</small></div></div>
+    <div class="sh-t"><span class="logo" id="setLogo">🧱</span><div><b>Cài đặt</b><small id="setSub">Lắp Đất 3D Live</small></div></div>
     <span class="sp"></span>
     <span id="sconn" class="pill">🔴 Chưa kết nối</span>
     <button class="ib" type="button" onclick="closeSet()" aria-label="Đóng"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
@@ -426,6 +435,7 @@ body.racing{background:#05070f}
     <button class="tab" type="button" data-t="sound">🎵 Âm thanh</button>
     <button class="tab" type="button" data-t="voice">🗣 Giọng đọc</button>
     <button class="tab" type="button" data-t="backup">💾 Sao lưu</button>
+    <button class="tab" type="button" data-t="race" id="tabRace">🏁 Đua</button>
     <button class="tab" type="button" data-t="test">🧪 Test</button>
   </nav>
   <div class="sb" id="sbody">
@@ -456,16 +466,6 @@ body.racing{background:#05070f}
         </div>
         <label class="sw"><input type="checkbox" id="lkon"><i></i><span>❤ Mỗi tim đặt thêm khối<small>Tắt = tim chỉ để đua top và kích hoạt luật</small></span></label>
         <label class="sw"><input type="checkbox" id="npc"><i></i><span>🧍 NPC thông minh<small>Né TNT, vẫy tay chào, ăn mừng, bị văng và choáng</small></span></label>
-      </div>
-      <div class="card">
-        <h4>🏃 Game Đua Tốc Độ <small>cấu hình riêng</small></h4>
-        <div class="hint" style="margin-bottom:10px">Ai vào live = 1 tay đua (có avt + tên). Tap để tăng tốc — càng tap nhiều lúc đếm ngược thì xuất phát càng nhanh.</div>
-        <div class="g2">
-          <label class="fld"><span>Cự ly đường đua (m)</span><input id="rdist" type="number" inputmode="numeric"></label>
-          <label class="fld"><span>Tốc độ nền (m/s)</span><input id="rbase" type="number" inputmode="decimal"></label>
-        </div>
-        <label class="sw"><input type="checkbox" id="rtap"><i></i><span>Nhận comment "tap" để tăng tốc<small>Viewer gõ tap / go / chạy trong comment = 1 cú tap</small></span></label>
-        <label class="sw"><input type="checkbox" id="rlike"><i></i><span>Thả tim cũng tính là tap<small>Mỗi lượt tim đẩy tay đua nhanh hơn</small></span></label>
       </div>
       <div class="card">
         <h4>🎁 Bảng quà hai bên</h4>
@@ -571,6 +571,54 @@ body.racing{background:#05070f}
       </div>
     </section>
 
+    <section class="sec" data-s="race">
+      <div class="card">
+        <h4>🏁 Đua Tốc Độ <small>bộ cài đặt riêng</small></h4>
+        <div class="hint" style="margin-bottom:10px">Chỉ ai <b>bấm ＋ Tham gia đua</b> (hoặc comment “tham gia”, “đua”) mới có xe trên đường đua. Chủ live bấm ▶ để bắt đầu ván.</div>
+        <div class="g2">
+          <label class="fld"><span>Cự ly đường đua (m)</span><input id="rdist" type="number" inputmode="numeric"></label>
+          <label class="fld"><span>Tốc độ nền (m/s)</span><input id="rbase" type="number" inputmode="decimal"></label>
+          <label class="fld"><span>Giây đếm ngược</span><input id="rcd" type="number" step="0.1" inputmode="decimal"></label>
+          <label class="fld"><span>Số tay đua tối đa</span><input id="rmax" type="number" inputmode="numeric"></label>
+        </div>
+        <div class="hint">Đếm ngược càng dài thì càng có thời gian tap lấy đà xuất phát.</div>
+      </div>
+      <div class="card">
+        <h4>👆 Tap &amp; xuất phát</h4>
+        <div class="g2">
+          <label class="fld"><span>Độ mạnh 1 cú tap</span><input id="rtapkick" type="number" step="0.1" inputmode="decimal"></label>
+          <label class="fld"><span>Trần tốc độ cộng dồn (m/s)</span><input id="rtapcap" type="number" step="0.5" inputmode="decimal"></label>
+          <label class="fld"><span>Xuất phát tăng tối đa (×)</span><input id="rstartmax" type="number" step="0.05" inputmode="decimal"></label>
+          <label class="fld"><span>Mỗi cú tap lúc đếm ngược</span><input id="rstartper" type="number" step="0.005" inputmode="decimal"></label>
+        </div>
+        <label class="sw"><input type="checkbox" id="rtap"><i></i><span>Nhận comment “tap” để tăng tốc<small>Viewer gõ tap / go / chạy trong comment = 1 cú tap</small></span></label>
+        <label class="sw"><input type="checkbox" id="rlike"><i></i><span>Thả tim cũng tính là tap<small>Mỗi lượt tim đẩy tay đua nhanh hơn</small></span></label>
+        <label class="sw"><input type="checkbox" id="rdbl"><i></i><span>Tap dồn dập được thưởng<small>2 lần tap cách nhau &lt; 190ms thì đòn sau mạnh ×1.35</small></span></label>
+      </div>
+      <div class="card">
+        <h4>⚡ Super Flash &amp; 🐉 Cưỡi rồng</h4>
+        <div class="g2">
+          <label class="fld"><span>Flash kéo dài (giây)</span><input id="rflashdur" type="number" step="0.1" inputmode="decimal"></label>
+          <label class="fld"><span>Flash nhân tốc (×)</span><input id="rflashmul" type="number" step="0.05" inputmode="decimal"></label>
+          <label class="fld"><span>Rồng: mỗi lần + (giây)</span><input id="rdragdur" type="number" step="0.5" inputmode="decimal"></label>
+          <label class="fld"><span>Rồng: cộng dồn tối đa (giây)</span><input id="rdragmax" type="number" step="0.5" inputmode="decimal"></label>
+          <label class="fld"><span>Rồng: nhân lúc mới cưỡi (×)</span><input id="rdragmul" type="number" step="0.06" inputmode="decimal"></label>
+          <label class="fld"><span>Rồng: nhân lúc sắp hết (×)</span><input id="rdragend" type="number" step="0.56" inputmode="decimal"></label>
+        </div>
+        <div class="hint">Rồng cho tốc độ cực nhanh, tặng tiếp thì cộng dồn thời gian nhưng hiệu lực giảm dần từ mức “mới cưỡi” xuống “sắp hết”.</div>
+      </div>
+      <div class="card">
+        <h4>🎁 Quà tác động</h4>
+        <div class="g2">
+          <label class="fld"><span>Tăng tốc (+m/s mỗi lần)</span><input id="rboost" type="number" step="0.1" inputmode="decimal"></label>
+          <label class="fld"><span>Giảm tốc (−m/s mỗi lần)</span><input id="rslow" type="number" step="0.1" inputmode="decimal"></label>
+          <label class="fld"><span>Đóng băng (giây)</span><input id="rice" type="number" step="0.2" inputmode="decimal"></label>
+          <label class="fld"><span>Tim × mỗi lượt (tối đa)</span><input id="rliketap" type="number" inputmode="numeric"></label>
+        </div>
+      </div>
+      <div class="brow"><button class="b d" type="button" onclick="resetRaceCfg()">↺ Trả về mặc định game đua</button></div>
+    </section>
+
     <section class="sec" data-s="test">
       <div class="card">
         <h4>🧪 Test hiệu ứng</h4>
@@ -625,7 +673,9 @@ const DEF_RULES=[
   {on:'gift',p:'hand hearts',do:'boost'},{on:'gift',p:'love you',do:'freeze'},{on:'gift',p:'perfume',do:'rain'},
   {on:'gift',p:'galaxy',do:'meteor'},{on:'gift',p:'lion',do:'win+3'},
   {on:'follow',p:'',do:'boost'},{on:'share',p:'',do:'rain'},{on:'like',p:'100',do:'rain'},{on:'comment',p:'xây',do:'blocks5'}];
-const DEF={ws:'',uid:'',token:'',key:'',rate:15,hold:10,goalw:15,likeBlocks:1,legend:true,gimg:{},music:true,vol:35,sfx:true,voice:true,vg:'Cảm ơn {ten} đã gửi tặng {qua}',vf:'Cảm ơn {ten} đã follow, hoan hô!',vs:'Cảm ơn {ten} đã chia sẻ, bạn quá tốt!',vj:'Chào mừng {ten} ghé live, ở lại chơi với tui nha',veng:'ms',ttsurl:'',mvoice:'vi-VN-HoaiMyNeural',vvoice:'',vrate:1,vpitch:1,vno:'Cảm ơn {ten} thật nhiều thật nhiều luôn! Bạn hãy chọn một món quà có tương tác để chơi với tôi nha, nhìn bảng hai bên màn hình nè',likeOn:true,npcAI:true,raceDist:360,raceBase:26,raceTapCmt:true,raceTapLike:true,tkspeed:30,readc:false,lreward:true,bigGift:1000,lucky:true,luckySec:150,replies:DEF_REPLIES,clrTop:true,joinv:true,tips:true,tipSec:70,lms:500,asay:DEF_ASAY,pron:DEF_PRON,rules:DEF_RULES};
+const DEF={ws:'',uid:'',token:'',key:'',rate:15,hold:10,goalw:15,likeBlocks:1,legend:true,gimg:{},music:true,vol:35,sfx:true,voice:true,vg:'Cảm ơn {ten} đã gửi tặng {qua}',vf:'Cảm ơn {ten} đã follow, hoan hô!',vs:'Cảm ơn {ten} đã chia sẻ, bạn quá tốt!',vj:'Chào mừng {ten} ghé live, ở lại chơi với tui nha',veng:'ms',ttsurl:'',mvoice:'vi-VN-HoaiMyNeural',vvoice:'',vrate:1,vpitch:1,vno:'Cảm ơn {ten} thật nhiều thật nhiều luôn! Bạn hãy chọn một món quà có tương tác để chơi với tôi nha, nhìn bảng hai bên màn hình nè',likeOn:true,npcAI:true,raceDist:360,raceBase:26,raceTapCmt:true,raceTapLike:true,raceDbl:true,raceCd:2.4,raceMax:40,
+ raceTapKick:2.1,raceTapCap:9,raceStartMax:.85,raceStartPer:.055,raceFlashDur:2.2,raceFlashMul:1.75,
+ raceDragDur:6,raceDragMax:14,raceDragMul:2.35,raceDragEnd:.55,raceBoost:3.2,raceSlow:3.2,raceIce:3.2,raceLikeTap:4,tkspeed:30,readc:false,lreward:true,bigGift:1000,lucky:true,luckySec:150,replies:DEF_REPLIES,clrTop:true,joinv:true,tips:true,tipSec:70,lms:500,asay:DEF_ASAY,pron:DEF_PRON,rules:DEF_RULES};
 function migrateRules(c){
   const r=[];
   Object.entries(c.gifts||{}).forEach(([k,a])=>r.push({on:'gift',p:k,do:a}));
@@ -1397,6 +1447,10 @@ function raceCommentTaps(txt,who){
     for(let i=0;i<n;i++)raceTapInput(who);
     return true;
   }
+  if(/^(join|vao|vào|tham gia|dua|đua|choi|chơi)$/.test(k)||/(tham gia|choi|chơi) (dua|đua)/.test(k)){
+    raceJoin(who);
+    return true;
+  }
   return false;
 }
 function runRule(r,who,tag){
@@ -1437,7 +1491,7 @@ function gift(name,who,n=1,dia=0,img='',id){
 const accMap=new WeakMap();
 function like(n,who,total){
   n=Math.max(1,n|0);
-  if(RACE.on&&who&&!isUnk(who)&&CFG.raceTapLike!==false)for(let i=0;i<Math.min(4,n);i++)raceTapInput(who);
+  if(RACE.on&&who&&!isUnk(who)&&CFG.raceTapLike!==false)for(let i=0;i<Math.min(RACE_CFG.likeTaps,n);i++)raceTapInput(who);
   const lb=Math.max(likesTotal,roomLikes);likesTotal+=n;total=+total||0;if(total>roomLikes)roomLikes=total;const la=Math.max(likesTotal,roomLikes);addLikeTop(who,n);
   {const ms=CFG.lms||500;if(Math.floor(la/ms)>Math.floor(lb/ms)){const m=Math.floor(la/ms)*ms;ftext(`❤️ ${m} TIM!`,'#ff4d6d');confetti(30);banner('❤️',`${m} lượt tim!`);const rw=CFG.lreward&&!over;say(`Wow, đủ ${m} tim rồi! ${rw?'Thưởng mưa gạch cho cả nhà nè!':'Cảm ơn cả nhà, thả tiếp đi nào!'}`,1);if(rw)ACTION.rain.fn('Mốc tim')}}
   if(!over&&CFG.likeOn!==false)bonusQ=Math.min(800,bonusQ+n*(CFG.likeBlocks||0));
@@ -2106,23 +2160,34 @@ const RACE={
   msg:0,
   lastTap:0,          // nhịp tap của NPC
   startBoost:1,       // hệ số xuất phát của NPC
+  joined:new Set(),   // ai đã vào live (bấm "Tham gia") — chỉ những người này mới có xe
+  open:false,         // xưởng đua đang mở (chưa bấm bắt đầu)
   taps:0,             // số lần tap của NPC trong ván
   flashT:0,           // hiệu ứng Super Flash của NPC
   logs:[]
 };
 const RACE_CFG={
-  get base(){return (CFG&&CFG.raceBase)||26},   // tốc độ nền (m/s)
-  drag:.42,           // cản gió
-  tapKick:2.1,        // mỗi lần tap cộng ngay bao nhiêu m/s
-  tapCap:9,           // tốc độ cộng dồn tối đa 1 lần tap
-  tapGain:1.1,        // tap thường hồi nhanh tốc độ
-  startWin:2.4,       // giây đếm ngược xuất phát
-  dragonDur:6,        // giây bay rồng
-  dragonMul:2.35,     // hệ số tốc độ khi bay rồng
-  flashDur:2.2,       // giây Super Flash
-  flashMul:1.75,
-  maxRacers:40
+  get base(){return (CFG&&CFG.raceBase)||26},          // tốc độ nền (m/s)
+  drag:.42,                                           // cản gió
+  get tapKick(){return num2(CFG&&CFG.raceTapKick,2.1)},  // mỗi lần tap cộng ngay bao nhiêu m/s
+  get tapCap(){return num2(CFG&&CFG.raceTapCap,9)},      // tốc độ cộng dồn tối đa 1 lần tap
+  tapGain:1.1,
+  get startWin(){return num2(CFG&&CFG.raceCd,2.4)},      // giây đếm ngược xuất phát
+  get dragonDur(){return num2(CFG&&CFG.raceDragDur,6)},  // giây bay rồng mỗi lần
+  get dragonMax(){return num2(CFG&&CFG.raceDragMax,14)}, // cộng dồn tối đa
+  get dragonMul(){return num2(CFG&&CFG.raceDragMul,2.35)},
+  get dragonEnd(){return num2(CFG&&CFG.raceDragEnd,.55)},
+  get flashDur(){return num2(CFG&&CFG.raceFlashDur,2.2)},// giây Super Flash
+  get flashMul(){return num2(CFG&&CFG.raceFlashMul,1.75)},
+  get maxRacers(){return Math.max(2,Math.round(num2(CFG&&CFG.raceMax,40)))},
+  get startMax(){return num2(CFG&&CFG.raceStartMax,.85)}, // xuất phát tăng tối đa
+  get startPer(){return num2(CFG&&CFG.raceStartPer,.055)},
+  get boostAmt(){return num2(CFG&&CFG.raceBoost,3.2)},
+  get slowAmt(){return num2(CFG&&CFG.raceSlow,3.2)},
+  get iceDur(){return num2(CFG&&CFG.raceIce,3.2)},
+  get likeTaps(){return Math.max(1,Math.round(num2(CFG&&CFG.raceLikeTap,4)))}
 };
+const num2=(v,d)=>{const n=Number(v);return Number.isFinite(n)?n:d};
 function racePad(u){ // ký tự đệm để avt đứng yên trên đường đua
   return u;
 }
@@ -2146,20 +2211,28 @@ function raceNewRacer(who,img){
      lane:0,fin:false,finAt:0,place:0,hue,best:0,lastTap:0,ai:0};
   RACE.racers.set(r.key,r);return r;
 }
-function raceReset(){
+function raceReset(){ // mở XƯỞNG ĐUA: chờ người xem bấm tham gia
   RACE.racers.clear();RACE.me=null;RACE.winner=null;RACE.t=0;RACE.parts.length=0;
-  RACE.phase='countdown';RACE.cd=RACE_CFG.startWin;RACE.taps=0;RACE.startBoost=1;RACE.flashT=0;
+  RACE.phase='lobby';RACE.cd=RACE_CFG.startWin;RACE.taps=0;RACE.startBoost=1;RACE.flashT=0;
+  RACE.nextAuto=0;RACE.open=true;
   $('rcList').innerHTML='';$('rcWin').classList.remove('go');
-  RACE.me=raceNewRacer(CFG.uid?CFG.uid.replace(/^@/,'').replace(/^.*\/@?/,''):'Tôi',null);
-  RACE.me.isMe=true;RACE.me.lane=0;
-  raceLayout();raceHelp('Tap để tăng tốc · đếm ngược bắt đầu…');
+  const b=$('rcStart');if(b){b.disabled=RACE.joined.size===0;b.textContent='▶ BẮT ĐẦU ĐUA ('+RACE.joined.size+')'}
+  raceLayout();raceHelp(RACE.joined.size?`${RACE.joined.size} người đã vào · bấm ▶ để bắt đầu`:'Chờ người xem vào live và bấm "Tham gia đua"…');
   raceHud();
+}
+function raceStartCountdown(){ // chủ live bấm bắt đầu → đếm ngược
+  if(!RACE.on||RACE.phase!=='lobby')return;
+  if(!RACE.racers.size){raceHelp('Chưa có ai trong xưởng đua…');return}
+  RACE.phase='countdown';RACE.cd=RACE_CFG.startWin;RACE.taps=0;RACE.startBoost=1;RACE.open=false;
+  RACE.racers.forEach(r=>{r.dist=0;r.v=0;r.tapV=0;r.fin=false;r.finAt=0;r.place=0});
+  raceHelp('Tap để xuất phát nhanh hơn!');
+  raceCount('SẴN SÀNG');
 }
 function raceLayout(){ // chia làn đường theo số người
   const list=[...RACE.racers.values()];
   list.forEach((r,i)=>{r.lane=i});
   const n=Math.max(1,list.length);
-  RACE.laneGap=n;
+  RACE.laneGap=n;RACE.parts=RACE.parts||[];
 }
 function raceHelp(t){$('rcHelp').textContent=t}
 function raceFlashMsg(txt,color){
@@ -2172,19 +2245,22 @@ function raceCount(txt){
 }
 function raceHud(){
   const n=RACE.racers.size,fin=[...RACE.racers.values()].filter(r=>r.fin).length;
+  const jb=$('rcJoinB'),sb=$('rcStart');
+  if(jb)jb.style.display=(RACE.phase==='lobby'||RACE.phase==='countdown')?'':'none';
+  if(sb)sb.style.display=RACE.phase==='lobby'?'':'none';
   $('rcStat').textContent=`${fin}/${n} về đích`;
   const me=RACE.me;
   $('rcSpd').innerHTML=`<b>${me?Math.round(me.v):0}</b> m/s`;
   if(me)$('rcBar').style.width=clamp(me.dist/RACE.dist*100,0,100)+'%';
 }
 function raceTap(r,who){ // 1 lần tap: cộng tốc độ tức thời
-  if(!r||(RACE.phase!=='run'&&RACE.phase!=='countdown'))return;
+  if(!r||RACE.phase==='lobby'||(RACE.phase!=='run'&&RACE.phase!=='countdown'))return;
   const t=performance.now();
-  const dbl=t-r.lastTap<190?1.35:1; // tap dồn dập (spam) hiệu quả hơn
+  const dbl=(CFG.raceDbl!==false&&t-r.lastTap<190)?1.35:1; // tap dồn dập (spam) hiệu quả hơn
   r.lastTap=t;r.tap+=dbl;
   if(RACE.phase==='countdown'){ // tap trong lúc đếm ngược = tích luỹ xuất phát
     RACE.taps+=dbl;
-    const b=1+Math.min(.85,RACE.taps*.055);  // càng tap nhiều → xuất phát càng nhanh
+    const b=1+Math.min(RACE_CFG.startMax,RACE.taps*RACE_CFG.startPer);  // càng tap nhiều → xuất phát càng nhanh
     RACE.startBoost=b;
     if(r===RACE.me){raceHelp(`⚡ Tap ${Math.round(RACE.taps)} · xuất phát ×${b.toFixed(2)}`)}
     return;
@@ -2198,7 +2274,8 @@ function raceTap(r,who){ // 1 lần tap: cộng tốc độ tức thời
   }
 }
 function raceAction(kind,who,val){ // tương tác từ quà/tim/comment
-  if(!RACE.on)return;
+  if(!RACE.on||RACE.phase==='lobby')return;
+  if(!RACE.joined.has(norm(who)||who))return;  // chỉ tác dụng người đã tham gia
   const r=raceNewRacer(who);
   switch(kind){
     case 'flash': // Super Flash: bứt tốc cực mạnh
@@ -2207,21 +2284,21 @@ function raceAction(kind,who,val){ // tương tác từ quà/tim/comment
       raceHelp(`${tenOf(who)} vừa SUPER FLASH!`);
       break;
     case 'dragon': // cưỡi rồng: cực nhanh, cộng dồn nhưng chậm dần
-      r.dragon=Math.min(14,(r.dragon||0)+RACE_CFG.dragonDur);
+      r.dragon=Math.min(RACE_CFG.dragonMax,(r.dragon||0)+RACE_CFG.dragonDur);
       if(r===RACE.me){raceFlashMsg('🐉 CƯỠI RỒNG!','#d36bff')}
       raceHelp(`${tenOf(who)} cưỡi rồng bay!`);
       break;
     case 'boost': // tăng tốc cộng dồn
-      r.spd=Math.min(26,(r.spd||0)+3.2);
-      raceHelp(`${tenOf(who)} tăng tốc +3.2`);
+      r.spd=Math.min(RACE_CFG.boostAmt*8,(r.spd||0)+RACE_CFG.boostAmt);
+      raceHelp(`${tenOf(who)} tăng tốc +${RACE_CFG.boostAmt.toFixed(1)}`);
       break;
     case 'slow':
-      r.spd=Math.max(-9,(r.spd||0)-3.2);
+      r.spd=Math.max(-RACE_CFG.slowAmt*3,(r.spd||0)-RACE_CFG.slowAmt);
       raceHelp(`${tenOf(who)} bị làm chậm…`);
       break;
     case 'freeze':
-      r.frozen=3.2;
-      raceHelp(`🧊 ${tenOf(who)} bị đóng băng 3s`);
+      r.frozen=RACE_CFG.iceDur;
+      raceHelp(`🧊 ${tenOf(who)} bị đóng băng ${RACE_CFG.iceDur.toFixed(1)}s`);
       break;
     case 'taps': // tim/comment = mỗi lần 1 cú tap
       for(let i=0;i<Math.min(val||3,20);i++)raceTap(r,who);
@@ -2231,6 +2308,10 @@ function raceAction(kind,who,val){ // tương tác từ quà/tim/comment
 function raceStep(dt){
   if(!RACE.on)return;
   const C=RACE_CFG;
+  if(RACE.phase==='lobby'){ // xưởng đua: xe đậu yên, chờ bấm bắt đầu
+    RACE.parts=RACE.parts.filter(p=>(p.l-=dt)>0);
+    raceHud();return;
+  }
   if(RACE.phase==='countdown'){
     RACE.cd-=dt;
     const c=Math.ceil(RACE.cd);
@@ -2263,7 +2344,7 @@ function raceStep(dt){
     // rồng: nhanh gấp bội nhưng hiệu lực giảm dần theo thời gian đã bay
     if(r.dragon>0){
       const age=Math.min(1,1-r.dragon/C.dragonDur);      // 0 → 1 càng bay càng chậm
-      const mul=C.dragonMul-(C.dragonMul-.55)*age;        // 2.35 → 0.55
+      const mul=C.dragonEnd+(C.dragonMul-C.dragonEnd)*(1-age);  // mới cưỡi → sắp hết
       v*=mul;
     }
     if(r.flash>0)v*=C.flashMul;
@@ -2292,7 +2373,7 @@ function raceStep(dt){
   }
   if(RACE.phase==='finish'){
     RACE.nextAuto+=dt;
-    if(RACE.nextAuto>7){RACE.nextAuto=0;raceReset();raceHelp('Ván mới! Tap để xuất phát nhanh')}
+    if(RACE.nextAuto>7){RACE.nextAuto=0;raceReset()}
   }
   RACE.parts=RACE.parts.filter(p=>(p.l-=dt)>0);
   raceHud();
@@ -2585,114 +2666,263 @@ function raceLaneY(i,n){ // làn trên màn hình
   if(n<=1)return (top+bot)/2;
   return top+(bot-top)*(i/(n-1));
 }
+/* ===== ĐƯỜNG ĐUA 3D THẬT (phép chiếu phối cảnh + camera sau lưng) =====
+   Toạ độ thế giới: x ngang (m), y cao (m), z dọc đường (m, 0 = vạch xuất phát).
+   Camera đặt sau lưng tay đua của chủ live, nhìn về phía đích. */
+const CAM={x:0,y:3.4,z:-11,fov:1.16,px:0,py:0}; // fov ~ 66°
+function camTarget(){
+  // bám người dẫn đầu để không ai bị cắt khỏi khung hình
+  let d=0;
+  for(const r of RACE.racers.values())if(r.dist>d)d=r.dist;
+  return {x:0,y:3.4,z:d-11};   // lùi sau người dẫn 11m, nhìn xuống một chút
+}
+function proj(wx,wy,wz){
+  const W=V.W,H=V.H;
+  const cx=wx-CAM.x, cy=wy-CAM.y, cz=wz-CAM.z;
+  if(cz<=.35)return null;                  // sau camera / quá gần
+  const f=(H*.5)/Math.tan(CAM.fov*.5);
+  const zz=cz;
+  return {x:W*.5+f*cx/zz, y:H*.5-f*cy/zz, d:zz, s:f/zz};
+}
+const ROADW=4.6;  // nửa bề rộng đường (m) — vừa khung hình điện thoại
 function drawRace(dt){
   const W=cv.clientWidth,H=cv.clientHeight;
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.imageSmoothingEnabled=false;ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
-  V.W=W;V.H=H;V.bs=Math.max(8,Math.floor(W/24));V.gh=V.bs*2;V.vis=H/V.bs;
-  // nền trời đêm + sao
+  V.W=W;V.H=H;
+  // ---- camera mượt ----
+  const t=camTarget(),k=Math.min(1,dt*3.4);
+  if(RACE.phase==='lobby'||dt>0.5){CAM.x=t.x;CAM.y=t.y;CAM.z=t.z}
+  else{CAM.x+=(t.x-CAM.x)*k;CAM.y+=(t.y-CAM.y)*k;CAM.z+=(t.z-CAM.z)*Math.min(1,dt*5.2)}
+  // ---- trời đêm 3D + sao ----
   const g=ctx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,'#0a1030');g.addColorStop(.45,'#12204d');g.addColorStop(1,'#070b1c');
+  g.addColorStop(0,'#060a20');g.addColorStop(.42,'#0e1738');g.addColorStop(.72,'#16224e');g.addColorStop(1,'#0a1024');
   ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  for(const s of STARS){const tw=.4+.6*Math.sin(clock*1.6+s.p);
-    ctx.fillStyle='rgba('+s.c+','+(tw*.5)+')';ctx.fillRect(s.x*W,s.y*H*.55,s.sz*.7,s.sz*.7)}
-  // trăng
-  glow('190,205,255',W*.84,H*.1,90,.5);
-  ctx.fillStyle='rgba(240,244,255,.95)';ctx.beginPath();ctx.arc(W*.84,H*.1,17,0,7);ctx.fill();
-  // đồi xa
-  ctx.fillStyle='#101a3d';ctx.beginPath();ctx.moveTo(0,H);let bx=0;
-  for(bx=0;bx<=W;bx+=18)ctx.lineTo(bx,H*.55+Math.sin(bx*.012)*26+Math.sin(bx*.031)*11);
-  ctx.lineTo(W,H);ctx.fill();
-  // === đường đua 3D (phối cảnh hội tụ về chân trời) ===
-  const list=[...RACE.racers.values()];
-  const HZ=H*.42;                       // chân trời
-  const trackFar=W*.16, trackNear=W*.50; // nửa bề rộng đường ở xa / gần
-  const gy0=HZ+8, gy1=H*1.06;
-  const camR=RACE.me?RACE.me.dist:0;
-  const P=(t)=>{ // t: 0 = vạch xuất phát (gần), 1 = đích (xa)
-    const t2=Math.pow(clamp(t,0,1),.72);
-    return {y:gy1+(gy0-gy1)*t2, hw:trackNear+(trackFar-trackNear)*t2, sc:1.06-.62*t2};
+  const hz=H*.5;                              // đường chân trời (camera ngang tầm)
+  for(const st of STARS){
+    const tw=.35+.65*Math.sin(clock*1.4+st.p);
+    const y=st.y*hz*.92, x=st.x*W;
+    ctx.fillStyle='rgba('+st.c+','+(tw*.55)+')';
+    ctx.fillRect(x,y,st.sz*.75,st.sz*.75);
+  }
+  glow('190,205,255',W*.82,H*.13,110,.45);
+  ctx.fillStyle='rgba(238,244,255,.96)';ctx.beginPath();ctx.arc(W*.82,H*.13,16,0,7);ctx.fill();
+  ctx.fillStyle='rgba(10,14,32,.9)';ctx.beginPath();ctx.arc(W*.82-7,H*.13-5,15,0,7);ctx.fill();  // trăng khuyết
+  // ---- núi xa ----
+  ctx.fillStyle='#0c1430';ctx.beginPath();ctx.moveTo(0,H);
+  for(let bx=0;bx<=W;bx+=10){const yy=hz-8+Math.sin(bx*.0067)*22+Math.sin(bx*.019+1.3)*9;ctx.lineTo(bx,yy)}
+  ctx.lineTo(W,H);ctx.closePath();ctx.fill();
+  // ---- mặt đất 3D: quét theo chiều sâu ----
+  const lead=Math.max(0,...[...RACE.racers.values()].map(r=>r.dist));
+  const dFar=Math.max(70,lead+95), dNear=CAM.z+5.5;   // đủ xa camera để không vẽ tràn khung
+  const zStep=1.1;
+  const groundGrad=ctx.createLinearGradient(0,hz,0,H);
+  groundGrad.addColorStop(0,'#0a1230');groundGrad.addColorStop(1,'#1a2650');
+  ctx.fillStyle=groundGrad;ctx.fillRect(0,hz,W,H-hz);
+  // cỏ 2 bên + mặt đường: vẽ dải từ xa → gần (painter)
+  for(let z=dFar;z>dNear-2;z-=zStep){
+    const a=proj(-ROADW-14,.02,z),b=proj(ROADW+14,.02,z),c=proj(ROADW+14,.02,z-zStep),d=proj(-ROADW-14,.02,z-zStep);
+    if(!a||!b||!c||!d)continue;
+    const fog=clamp(1-(z-CAM.z)/150,.08,1);
+    // cỏ
+    ctx.fillStyle='rgba(24,44,58,'+(.55+.4*fog)+')';
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.lineTo(d.x,d.y);ctx.closePath();ctx.fill();
+    // đường nhựa
+    const ra=proj(-ROADW,.03,z),rb=proj(ROADW,.03,z),rc=proj(ROADW,.03,z-zStep),rd=proj(-ROADW,.03,z-zStep);
+    if(!ra||!rb||!rc||!rd)continue;
+    const band=(Math.floor(z)%14<7);
+    ctx.fillStyle='rgba('+(band?'38,48,80':'44,55,90')+','+(.55+.45*fog)+')';
+    ctx.beginPath();ctx.moveTo(ra.x,ra.y);ctx.lineTo(rb.x,rb.y);ctx.lineTo(rc.x,rc.y);ctx.lineTo(rd.x,rd.y);ctx.closePath();ctx.fill();
+  }
+  // vạch kẻ mép đường + vạch tim
+  const drawStripe=(ox,w,col,alpha)=>{
+    const pts=[];
+    for(let z=dFar;z>dNear;z-=2){const q=proj(ox,.06,z);if(q&&q.y<H*1.02)pts.push(q)}
+    if(pts.length<2)return;
+    pts.push({x:pts[pts.length-1].x,y:H,s:pts[pts.length-1].s});  // kéo xuống sát đáy khung
+    ctx.strokeStyle=col;ctx.globalAlpha=alpha;ctx.lineWidth=Math.max(1,pts[0].s*w*.5);
+    ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();ctx.globalAlpha=1;
   };
-  // nền đất 2 bên đường
-  const gnd=ctx.createLinearGradient(0,HZ,0,H);
-  gnd.addColorStop(0,'#0b1330');gnd.addColorStop(1,'#16204a');
-  ctx.fillStyle=gnd;ctx.fillRect(0,gy0-1,W,H-gy0+1);
-  // mặt đường
-  const rg=ctx.createLinearGradient(0,gy0-40,0,H);
-  rg.addColorStop(0,'#1a2344');rg.addColorStop(.5,'#242f52');rg.addColorStop(1,'#39456b');
-  ctx.fillStyle=rg;ctx.beginPath();
-  ctx.moveTo(W/2-trackNear,gy1);ctx.lineTo(W/2-trackFar,gy0);ctx.lineTo(W/2+trackFar,gy0);ctx.lineTo(W/2+trackNear,gy1);ctx.closePath();ctx.fill();
-  // vạch kẻ 2 bên
-  ctx.strokeStyle='rgba(37,244,238,.5)';ctx.lineWidth=3;
-  ctx.beginPath();ctx.moveTo(W/2-trackNear,gy1);ctx.lineTo(W/2-trackFar,gy0);ctx.stroke();
-  ctx.beginPath();ctx.moveTo(W/2+trackNear,gy1);ctx.lineTo(W/2+trackFar,gy0);ctx.stroke();
-  // vạch làn dọc
-  const laneN=8;
-  ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=1.4;
-  for(let i=1;i<laneN;i++){
-    const k=i/laneN;
-    ctx.beginPath();
-    ctx.moveTo(W/2+(k-.5)*2*trackNear,gy1);ctx.lineTo(W/2+(k-.5)*2*trackFar,gy0);ctx.stroke();
-  }
-  // vạch ngang cuộn theo tốc độ (cảm giác chạy)
-  const spd=RACE.me?RACE.me.v:0;
-  for(let i=0;i<10;i++){
-    const t=((i+(camR*.55)%40/40)/10)%1, pp=P(t);
-    ctx.strokeStyle='rgba(150,220,255,'+(.05+pp.sc*.13)+')';ctx.lineWidth=1+pp.sc*2.6;
-    ctx.beginPath();ctx.moveTo(W/2-pp.hw,pp.y);ctx.lineTo(W/2+pp.hw,pp.y);ctx.stroke();
-  }
-  // vạch đích: 1 cột caro ngay chân trời + cổng
-  {const pf=P(1);
-   const n2=16,segW=(pf.hw*2)/n2,segH=Math.max(2,pf.sc*7);
-   for(let i=0;i<n2;i++){ctx.fillStyle=i%2?'#fff':'#141414';ctx.fillRect(W/2-pf.hw+i*segW,pf.y-segH,segW,segH)}
-   // cổng đích
-   ctx.fillStyle='rgba(37,244,238,'+(.22+.12*Math.sin(clock*4))+')';
-   ctx.fillRect(W/2-pf.hw-8,pf.y-segH-26,pf.hw*2+16,5);
-   ctx.fillStyle='rgba(37,244,238,.85)';
-   ctx.fillRect(W/2-pf.hw-9,pf.y-segH-26,4,22);ctx.fillRect(W/2+pf.hw+5,pf.y-segH-26,4,22);
-   ctx.font='900 12px -apple-system,system-ui,Arial';ctx.textAlign='center';
-   ctx.fillStyle='#9bf9f6';ctx.fillText('ĐÍCH',W/2,pf.y-segH-32);
-   if(RACE.winner){ctx.fillStyle='#ffd23f';ctx.font='900 10px -apple-system,system-ui,Arial';
-     ctx.fillText(tenOf(RACE.winner.who),W/2,pf.y-segH-20)}
-   ctx.textAlign='left';
-  }
-  // hiệu ứng tốc độ: tia kéo về phía người chơi
-  if(spd>28){
-    const a=Math.min(.45,(spd-28)/110);
-    for(let i=0;i<16;i++){
-      const t=((i/16)+(clock*1.5)%1)%1,pp0=P(t*.9),pp1=P(Math.min(1,t*.9+.05));
-      const k=(i%8)/8-.5;
-      ctx.strokeStyle='rgba(190,245,255,'+(a*(1-t))+')';ctx.lineWidth=1+pp0.sc*1.6;
-      ctx.beginPath();ctx.moveTo(W/2+k*2*pp0.hw*.86,pp0.y);ctx.lineTo(W/2+k*2*pp1.hw*.86,pp1.y);ctx.stroke();
+  drawStripe(-ROADW,.5,'rgba(37,244,238,.85)',1);
+  drawStripe(ROADW,.5,'rgba(37,244,238,.85)',1);
+  // vạch chia làn (nét đứt, cuộn theo tốc độ)
+  for(const lx of [-ROADW*.30,ROADW*.30]){
+    const off=9,ph=((CAM.z+1)%off+off)%off;
+    for(let z=dNear+1;z<dFar;z+=off){
+      const z0=z-ph;
+      if(z0<dNear+3)continue;                      // quá gần camera → bỏ
+      const a=proj(lx,.06,z0), b=proj(lx,.06,z0+4.4);
+      if(!a||!b)continue;
+      const fog=clamp(1-(z0-CAM.z)/150,.05,1);
+      ctx.strokeStyle='rgba(230,240,255,'+(.62*fog)+')';ctx.lineWidth=Math.max(.9,a.s*.13);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
     }
   }
-  // === tay đua: người càng xa (t lớn) vẽ trước để người gần đè lên ===
-  const order=list.slice().sort((a,b)=>b.dist-a.dist);
-  for(const r of order){
-    // GẦN đáy = người DẪN ĐẦU (đã chạy xa nhất); xa = người mới xuất phát
-    const t=clamp(1-r.dist/RACE.dist,0,1);
-    const pp=P(t);
-    const ln=(r.lane%laneN+.5)/laneN;          // 0..1 trong đường
-    const wob=Math.sin(clock*3+r.lane)*pp.hw*.03; // lắc nhẹ cho sinh động
-    const xx=W/2+(ln-.5)*2*pp.hw*.82+wob;
-    drawRacer(r,xx,pp.y,pp.sc);
+
+  // ---- vạch đích + cổng 3D ở z = RACE.dist ----
+  const pz=RACE.dist;
+  drawCaroeLine(pz,ROADW,'#fff','#141414',1.4,true);
+  { // cổng đích: 2 cột + xà ngang + băng rôn
+    const l=proj(-ROADW-1.2,0,pz), r=proj(ROADW+1.2,0,pz), lt=proj(-ROADW-1.2,8.5,pz), rt=proj(ROADW+1.2,8.5,pz);
+    const lt2=proj(-ROADW-1.2,8.5,pz-.6), rt2=proj(ROADW+1.2,8.5,pz-.6);
+    if(l&&r&&lt&&rt){
+      const near=clamp(1-(pz-CAM.z)/120,.25,1);
+      // cột
+      ctx.fillStyle='rgba(37,244,238,'+(.85*near)+')';
+      quad(l.x,l.y,lt.x,lt.y,lt.x+3*near,lt.y, l.x+3*near,l.y);
+      quad(r.x,r.y,rt.x,rt.y,rt.x-3*near,rt.y, r.x-3*near,r.y);
+      // xà ngang
+      ctx.fillStyle='rgba(37,244,238,'+(.9*near)+')';ctx.fillRect(lt.x,lt.y,rt.x-lt.x,Math.max(3,7*near));
+      // băng rôn
+      ctx.fillStyle='rgba(8,14,32,'+(.75*near)+')';ctx.fillRect(lt.x,lt.y-Math.max(14,26*near),rt.x-lt.x,Math.max(14,26*near));
+      ctx.font='900 '+Math.max(9,Math.round(13*near))+'px -apple-system,system-ui,Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle='#25f4ee';ctx.fillText('ĐÍCH',(lt.x+rt.x)/2,lt.y-Math.max(7,13*near));
+      if(RACE.winner){ctx.fillStyle='#ffd23f';ctx.font='900 '+Math.max(8,Math.round(10*near))+'px -apple-system,system-ui,Arial';
+        ctx.fillText(tenOf(RACE.winner.who),(lt.x+rt.x)/2,lt.y-Math.max(14,26*near)-6)}
+      ctx.textAlign='left';ctx.textBaseline='alphabetic';
+    }
   }
-  // đếm ngược lớn giữa màn hình
+  // ---- hiệu ứng tốc độ: tia kéo 3D ----
+  const spd=RACE.me?RACE.me.v:0;
+  if(spd>22){
+    const a=Math.min(.4,(spd-22)/120);
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<18;i++){
+      const ang=(i/18)*6.283+clock*1.2, rad=3+((i*7)%9);
+      const zz=CAM.z+2+((i*3.7+clock*40)%26);
+      const q1=proj(Math.cos(ang)*rad, Math.sin(ang)*rad*.5+1.2, zz);
+      const q2=proj(Math.cos(ang)*rad, Math.sin(ang)*rad*.5+1.2, zz+7);
+      if(!q1||!q2)continue;
+      ctx.strokeStyle='rgba(190,245,255,'+(a*.8)+')';ctx.lineWidth=Math.max(.8,q1.s*.05);
+      ctx.beginPath();ctx.moveTo(q1.x,q1.y);ctx.lineTo(q2.x,q2.y);ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // ---- tay đua: vẽ xa → gần ----
+  const order=[...RACE.racers.values()].sort((p,q)=>q.dist-p.dist);
+  const cnt=Math.max(1,order.length);
+  const gap=cnt>1?Math.min(2.0,(ROADW*1.55)/(cnt-1)):0;  // giãn đều trong lòng đường
+  for(const rr of order){
+    const idx=rr.lane%cnt;
+    const lane=cnt>1?(idx-(cnt-1)/2)*gap:0;
+    const q=proj(lane,0,rr.dist);
+    if(!q)continue;
+    drawRacer3D(rr,q,lane);
+  }
+  // ---- đếm ngược ----
   if(RACE.phase==='countdown'){
-    ctx.font='900 '+(Math.min(W,H)*.075)+'px -apple-system,system-ui,Arial';
-    ctx.fillStyle='rgba(255,255,255,'+(.14+.08*Math.sin(clock*10))+')';
-    ctx.textAlign='center';ctx.fillText('SẴN SÀNG',W/2,H*.62);ctx.textAlign='left';
+    ctx.textAlign='center';
+    ctx.font='900 '+Math.round(Math.min(W,H)*.075)+'px -apple-system,system-ui,Arial';
+    ctx.fillStyle='rgba(255,255,255,'+(.13+.07*Math.sin(clock*10))+')';
+    ctx.fillText('SẴN SÀNG',W/2,H*.66);
+    ctx.textAlign='left';
   }
-  // hiệu ứng Super Flash toàn màn hình của NPC
+  if(RACE.phase==='lobby'){
+    ctx.textAlign='center';
+    const bw=W*.72,bh=Math.min(H*.12,96),bx=W/2-bw/2,by=H*.56;
+    ctx.fillStyle='rgba(6,10,26,.78)';
+    if(ctx.roundRect){ctx.beginPath();ctx.roundRect(bx,by,bw,bh,16);ctx.fill()}
+    else ctx.fillRect(bx,by,bw,bh);
+    ctx.strokeStyle='rgba(37,244,238,.45)';ctx.lineWidth=1.5;
+    if(ctx.roundRect){ctx.beginPath();ctx.roundRect(bx,by,bw,bh,16);ctx.stroke()}
+    ctx.font='900 '+Math.round(Math.min(W,H)*.048)+'px -apple-system,system-ui,Arial';
+    ctx.fillStyle='#25f4ee';ctx.fillText('XƯỞNG ĐUA',W/2,by+bh*.42);
+    ctx.font='800 '+Math.round(Math.min(W,H)*.023)+'px -apple-system,system-ui,Arial';
+    ctx.fillStyle='rgba(215,230,255,.85)';ctx.fillText('Bấm ＋ Tham gia đua để vào đường đua',W/2,by+bh*.75);
+    ctx.textAlign='left';
+  }
+  // ---- Super Flash toàn màn hình ----
   if(RACE.flashT>0){
     RACE.flashT-=dt;
-    const a=Math.min(.34,RACE.flashT*.42);
+    const a=Math.min(.32,RACE.flashT*.4);
     ctx.fillStyle='rgba(37,244,238,'+a+')';ctx.fillRect(0,0,W,H);
-    ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=3;
-    for(let i=0;i<9;i++){const a2=clock*7+i*.7;
-      ctx.beginPath();ctx.moveTo(W/2,H*.5);
-      ctx.lineTo(W/2+Math.cos(a2)*W*1.4, H/2+Math.sin(a2)*H*1.4);ctx.stroke()}
+    ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=2.5;
+    for(let i=0;i<9;i++){const a2=clock*6+i*.7;
+      ctx.beginPath();ctx.moveTo(W/2,H*.5);ctx.lineTo(W/2+Math.cos(a2)*W*1.5,H/2+Math.sin(a2)*H*1.5);ctx.stroke()}
   }
   raceFxList();
+}
+function quad(x1,y1,x2,y2,x3,y3,x4,y4){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x3,y3);ctx.lineTo(x4,y4);ctx.closePath();ctx.fill()}
+function drawCaroeLine(z,w,c1,c2,depth,gate){ // vạch caro 3D nằm ngang đường
+  if(z-(depth||1.2)<=CAM.z+.8)return;        // sau camera thì bỏ (tránh vẽ tràn)
+  const segs=12,z1=z-(depth||1.2),z2=z;
+  for(let i=0;i<segs;i++){
+    const x0=-w+(i/segs)*2*w, x1=-w+((i+1)/segs)*2*w;
+    const a=proj(x0,.07,z2),b=proj(x1,.07,z2),c=proj(x1,.07,z1),d=proj(x0,.07,z1);
+    if(!a||!b||!c||!d)continue;
+    ctx.fillStyle=(i%2)?c2:c1;
+    quad(a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y);
+  }
+  void gate;
+}
+function drawRacer3D(r,q,lane){
+  // q.s = pixel trên mỗi mét ở độ sâu đó → nhân bề rộng xe thật (~1,4 m)
+  const s=clamp(q.s*.95,7,Math.min(58,V.W*.13));
+  const x=q.x,y=q.y;
+  const isMe=r===RACE.me;
+  // bóng đổ
+  ctx.save();ctx.globalAlpha=.42;ctx.fillStyle='#000';
+  ctx.beginPath();ctx.ellipse(x,y+s*.55,s*.5,s*.15,0,0,7);ctx.fill();ctx.restore();
+  // hào quang
+  if(isMe||r.flash>0||r.dragon>0){
+    const col=r.dragon>0?'211,107,255':(r.flash>0?'37,244,238':'255,210,63');
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    glow(col,x,y,s*(r.dragon>0?2.2:1.7),isMe?.45:.32+.18*Math.sin(clock*6));
+    ctx.restore();
+  }
+  // thân xe (nhỏ, dưới avatar) — tạo cảm giác đang ngồi trên xe
+  if(!r.dragon){
+    ctx.save();
+    ctx.fillStyle='hsl('+r.hue+',58%,42%)';
+    ctx.beginPath();ctx.ellipse(x,y+s*.34,s*.52,s*.2,0,0,7);ctx.fill();
+    // bánh
+    ctx.fillStyle='#141824';
+    ctx.beginPath();ctx.arc(x-s*.36,y+s*.44,s*.14,0,7);ctx.fill();
+    ctx.beginPath();ctx.arc(x+s*.36,y+s*.44,s*.14,0,7);ctx.fill();
+    ctx.restore();
+  }
+  // avatar
+  const im=raceAv(r,s),rr=s*.46;
+  const ay=y-s*.12;
+  ctx.save();
+  ctx.fillStyle='hsl('+r.hue+',60%,45%)';ctx.beginPath();ctx.arc(x,ay,rr,0,7);ctx.fill();
+  if(im){
+    ctx.beginPath();ctx.arc(x,ay,rr,0,7);ctx.clip();
+    try{if(im.complete&&im.naturalWidth)ctx.drawImage(im,x-rr,ay-rr,rr*2,rr*2)}catch(e){}
+    ctx.restore();ctx.save();
+  }
+  ctx.lineWidth=Math.max(1.5,s*.1);
+  ctx.strokeStyle=r.dragon>0?'#d36bff':(isMe?'#25f4ee':'rgba(255,255,255,.85)');
+  ctx.beginPath();ctx.arc(x,ay,rr,0,7);ctx.stroke();
+  ctx.restore();
+  // rồng
+  if(r.dragon>0){
+    const fl=Math.sin(clock*9)*s*.12;
+    ctx.font=Math.round(s*.95)+'px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    try{ctx.fillText('🐉',x,ay-s*.9+fl)}catch(e){}
+    ctx.textAlign='left';ctx.textBaseline='alphabetic';
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<3;i++)glow('211,107,255',x-s*.45-i*s*.28,ay+fl*.35,s*.6,.15);
+    ctx.restore();
+  }
+  // tia tap
+  if(r.tapV>1.2){
+    const a=Math.min(.75,r.tapV/5);ctx.save();ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<4;i++){const dx=-s*(.6+Math.random()*.85),dy=(Math.random()-.5)*s*.65;
+      glow('255,230,150',x+dx,ay+dy,s*(.2+Math.random()*.18),a*(.45+Math.random()*.5))}
+    ctx.restore();
+  }
+  // đóng băng
+  if(r.frozen>0){ctx.fillStyle='rgba(150,225,255,.5)';ctx.beginPath();ctx.arc(x,ay,rr*1.18,0,7);ctx.fill()}
+  // tên + hạng
+  const fsz=Math.round(clamp(s*.34,8,14));
+  const nm=tenOf(r.who).slice(0,12);
+  ctx.font='800 '+fsz+'px -apple-system,system-ui,Arial';ctx.textAlign='center';
+  const tw=ctx.measureText(nm).width;
+  ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(x-tw/2-4,y+s*.62,tw+8,fsz+4);
+  ctx.fillStyle=isMe?'#7ff5f0':'#fff';ctx.fillText(nm,x,y+s*.62+fsz);
+  if(r.fin){ctx.fillStyle='#ffd23f';ctx.font='900 '+fsz+'px Arial';ctx.fillText('#'+r.place,x,ay-rr-4)}
+  ctx.textAlign='left';
 }
 function drawRacer(r,x,y,sc){
   const s=clamp(Math.min(V.W,V.H)*.085,.16*Math.min(V.W,V.H)/6,42)*sc*1.35;
@@ -2793,8 +3023,16 @@ function draw(dt){
   ctx.save();
   if(shake>0)ctx.translate((Math.random()-.5)*shake*16,(Math.random()-.5)*shake*16);
   const ox=V.ox,vis=V.vis;
-  const DEP=.8,vpx=W/2,vpy=H*.58;
-  const bkx=x=>vpx+(x-vpx)*DEP,bky=y=>vpy+(y-vpy)*DEP;
+  /* ---- PHỐI CẢNH THẬT (chia theo độ sâu) ----
+     Camera lùi về phía trước một khoảng D, nhìn thẳng vào mặt phẳng mặt tiền tháp (z=0).
+     Điểm (x,y) trên mặt tiền → màn hình:  (x-DX·k , yc-… ) với k = 1/(1+z/D).
+     Vì mặt phẳng mặt tiền nằm ở z=0 nên nó KHÔNG co; phần co giãn đến từ các mặt bên
+     (trái/phải) và mặt trên/dưới lùi vào trong z<0 — đúng như một khối hộp 3D. */
+  const vpx=W/2,vpy=H*.58;
+  const PD=W*.34;                                  // khoảng cách camera tới mặt tiền (px)
+  const persp=(dz)=>PD/(PD+Math.max(0,dz));        // hệ số co theo độ sâu
+  const bkx=x=>vpx+(x-vpx)*persp(PD*.62);          // mép ngoài cùng (vách bên) lùi sâu nhất
+  const bky=y=>vpy+(y-vpy)*persp(PD*.62);
   const L=ox,R=ox+COLS*bs,bl=bkx(L),br=bkx(R),yA=-60,yB=H+60,byA=bky(yA),byB=bky(yB);
   const q4=(x1,y1,x2,y2,x3,y3,x4,y4,col)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x3,y3);ctx.lineTo(x4,y4);ctx.closePath();ctx.fillStyle=col;ctx.fill()};
   const line=(x1,y1,x2,y2)=>{ctx.moveTo(x1,y1);ctx.lineTo(x2,y2)};
@@ -2808,13 +3046,21 @@ function draw(dt){
   wg.addColorStop(0,rgba(tb.map(v=>v*.5),.6));wg.addColorStop(.5,rgba(tb.map(v=>v*.62),.56));wg.addColorStop(1,rgba(tb.map(v=>v*.74),.6));
   ctx.fillStyle=wg;ctx.fillRect(bl,0,br-bl,H);
   glow('120,150,255',vpx,vpy,H*.62,.12);
+  // vách bên: mép trong = mặt tiền (z=0), mép ngoài = lùi sâu → tạo khối hộp thật
   const wl=ctx.createLinearGradient(L,0,bl,0);wl.addColorStop(0,rgba(tb.map(v=>v*.34),1));wl.addColorStop(1,rgba(tb.map(v=>v*.6),1));
   const wr=ctx.createLinearGradient(R,0,br,0);wr.addColorStop(0,rgba(tb.map(v=>v*.3),1));wr.addColorStop(1,rgba(tb.map(v=>v*.52),1));
   q4(L,yA,bl,byA,bl,byB,L,yB,wl);q4(R,yA,br,byA,br,byB,R,yB,wr);
+  // mép phối cảnh đậm ở góc ngoài (làm rõ chiều sâu của khối hộp)
+  ctx.strokeStyle='rgba(255,255,255,.13)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(bl,yA);ctx.lineTo(bl,yB);ctx.moveTo(br,yA);ctx.lineTo(br,yB);ctx.stroke();
   const ra=Math.floor(cam)-1,rb=Math.ceil(cam+vis)+1;
   ctx.lineWidth=1;ctx.strokeStyle='rgba(255,255,255,.055)';ctx.beginPath(); // lưới mờ trên vách kính
-  for(let r=ra;r<=rb;r++){const y=V.H-V.gh-r*bs+V.camPx,by=bky(y);line(bl,by,br,by)}
-  for(let c=0;c<=COLS;c+=2){const x=bl+c*(br-bl)/COLS;line(x,0,x,H)}
+  for(let r=ra;r<=rb;r++){const y=V.H-V.gh-r*bs+V.camPx;
+    const depth=(y-V.H*.5)*.06;                       // càng xa tâm → càng lùi
+    const by=vpy+(y-vpy)*persp(PD*.45+Math.abs(depth)*PD);line(bl,by,br,by)}
+  for(let c=0;c<=COLS;c+=2){
+    const t=c/COLS, x0=L+t*(R-L), xt=bl+t*(br-bl);
+    line(xt,0,xt,H);void x0}
   ctx.stroke();
   ctx.strokeStyle='rgba(0,0,0,.34)';ctx.beginPath(); // mạch gạch trên 2 vách bên
   for(let r=ra;r<=rb;r++){
@@ -2824,7 +3070,8 @@ function draw(dt){
   }
   ctx.stroke();
   // mặt đất: sàn cỏ phối cảnh (lùi vào sâu) + mặt cắt phía trước
-  const y0=V.H-V.gh+V.camPx,fy0=bky(y0);
+  const y0=V.H-V.gh+V.camPx;
+  const fk=persp(PD*.72), fy0=vpy+(y0-vpy)*fk;
   if(fy0<H){
     ctx.imageSmoothingEnabled=true;
     for(let c=0;c<COLS;c++){const x1=L+c*bs,x2=x1+bs;face(GTOP[c&3],x1,y0,x2,y0,bkx(x2),fy0,bkx(x1),fy0)}
@@ -2854,7 +3101,11 @@ function draw(dt){
     const by0=bky(y),by1=bky(y+bs),cy=y+bs/2;
     for(let c=0;c<COLS;c++){
       const i=r*COLS+c,v=grid[i];if(!v||pops.has(i))continue;
-      const x=ox+c*bs,cx=x+bs/2,bx0=bkx(x),bx1=bkx(x+bs),vr=((i*2654435761)>>>0)>>>9&3;
+      const x=ox+c*bs,cx=x+bs/2,vr=((i*2654435761)>>>0)>>>9&3;
+      // độ sâu tỉ lệ với khoảng cách tới tâm (mép ngoài lùi sâu hơn) → khối hộp đúng phối cảnh
+      const dL=Math.max(0,(vpx-(x+bs))/W), dR=Math.max(0,((x)-vpx)/W);
+      const dzL=PD*(.20+dL*1.35), dzR=PD*(.20+dR*1.35);
+      const bx0=x+(x-vpx)*(persp(dzL)-1), bx1=(x+bs)+(x+bs-vpx)*(persp(dzR)-1);
       if(cx>vpx&&!solid(r,c-1))face(TL[v][vr],x,y,x,y+bs,bx0,by1,bx0,by0);
       if(cx<vpx&&!solid(r,c+1))face(TR[v][vr],x+bs,y,x+bs,y+bs,bx1,by1,bx1,by0);
       if(cy>vpy&&!solid(r+1,c)){face(v===1?GTOP[vr]:TT[v][vr],x,y,x+bs,y,bx1,by0,bx0,by0);ctx.fillStyle='rgba(255,255,255,.3)';ctx.fillRect(x,y,bs,1)}
@@ -3042,21 +3293,38 @@ function stopRace(){
   feed('🧱 Đã quay lại Lắp Đất 3D');
   say('Quay lại xây tháp nha cả nhà!',1);
 }
+// Người xem bấm nút "Tham gia đua" trên màn hình
+function raceTapJoin(){
+  if(!RACE.on)return;
+  const who=CFG.uid?String(CFG.uid).replace(/^@/,'').replace(/^.*\/@?/,''):'Tôi';
+  raceJoin(who);
+}
 // Tap: người xem comment "tap"/"go"/"chạy" hoặc thả tim đều tính là tap cho tay đua đó
 function raceTapInput(who,n){
-  if(!RACE.on)return;
-  const r=raceNewRacer(who);raceTap(r,who);
+  if(!RACE.on||RACE.phase==='lobby')return;
+  if(!RACE.joined.has(norm(who)||who))return;  // chưa tham gia thì không có xe để tap
+  const r=RACE.racers.get(norm(who)||who);if(!r)return;
+  raceTap(r,who);
 }
-// Người xem vào live = tham gia đường đua
+// Người xem bấm "Tham gia đua" (comment/lệnh) → mới có xe trong xưởng
 function raceJoin(who){
   if(!RACE.on||!who||isUnk(who))return null;
-  const before=RACE.racers.size;
-  const r=raceNewRacer(who);
-  raceLayout();
-  if(RACE.racers.size>before){
-    raceHelp(`👋 ${tenOf(who)} vừa vào đường đua!`);
-    feed(`🏃 ${tenOf(who)} tham gia đua`);
+  const k=norm(who)||who;
+  RACE.joined.add(k);
+  if(RACE.phase==='lobby'){
+    const before=RACE.racers.size;
+    const r=raceNewRacer(who);raceLayout();
+    if(RACE.racers.size>before){
+      raceHelp(`👋 ${tenOf(who)} vào xưởng · ${RACE.racers.size} xe sẵn sàng`);
+      feed(`🏁 ${tenOf(who)} đăng ký đua`);
+      const b=$('rcStart');if(b){b.disabled=false;b.textContent='▶ BẮT ĐẦU ĐUA ('+RACE.racers.size+')'}
+    }
+    return r;
   }
+  // đang đua: vào là có xe, xuất phát từ vạch
+  const before=RACE.racers.size;
+  const r=raceNewRacer(who);r.dist=0;r.v=0;raceLayout();
+  if(RACE.racers.size>before){raceHelp(`👋 ${tenOf(who)} vừa vào đường đua!`);feed(`🏃 ${tenOf(who)} tham gia đua`)}
   return r;
 }
 
@@ -3175,13 +3443,18 @@ function renderChips(){
   [...new Set([...CATALOG,...GCAT.list.map(g=>g.name),...[...seen.keys()]])].forEach(n=>{const o=document.createElement('option');o.value=n;dl.appendChild(o)});
 }
 function openSet(){
+  const tr=$('tabRace');if(tr){tr.style.display=RACE.on?'':'none'}
+  const lg=$('setLogo'),sb=$('setSub');
+  if(lg)lg.textContent=RACE.on?'🏁':'🧱';
+  if(sb)sb.textContent=RACE.on?'Đua Tốc Độ Live':'Lắp Đất 3D Live';
+  if(!RACE.on&&$('set').querySelector('.sec[data-s="race"].on'))setTab('conn',false);
   $('ws').value=CFG.ws;$('uid').value=CFG.uid;$('token').value=CFG.token;$('tkey').value=CFG.key||'';
   $('rate').value=CFG.rate;$('hold').value=CFG.hold;$('goalw').value=CFG.goalw;$('likeb').value=CFG.likeBlocks;$('lkon').checked=CFG.likeOn!==false;$('npc').checked=CFG.npcAI!==false;
   $('rl').innerHTML='';CFG.rules.forEach(r=>addRule(r));
   $('leg').checked=!!CFG.legend;
   $('mus').checked=!!CFG.music;$('vol').value=CFG.vol;$('sfx').checked=!!CFG.sfx;$('voi').checked=!!CFG.voice;
   $('vg').value=CFG.vg||'';$('vf').value=CFG.vf||'';$('vs').value=CFG.vs||'';$('vj').value=CFG.vj||'';$('vno').value=CFG.vno||'';
-  if($('rdist')){$('rdist').value=CFG.raceDist||360;$('rbase').value=CFG.raceBase||26;$('rtap').checked=CFG.raceTapCmt!==false;$('rlike').checked=CFG.raceTapLike!==false}
+  fillRaceForm();
   $('jn').checked=!!CFG.joinv;$('tks').value=CFG.tkspeed||30;$('rdc').checked=!!CFG.readc;$('lrw').checked=!!CFG.lreward;$('lky').checked=!!CFG.lucky;$('lsc').value=CFG.luckySec;$('bgf').value=CFG.bigGift;$('rep').value=CFG.replies||'';$('clr').checked=!!CFG.clrTop;$('tps').checked=!!CFG.tips;$('tsec').value=CFG.tipSec;$('lms').value=CFG.lms;
   $('veng').value=CFG.veng||'ms';$('tts').value=CFG.ttsurl||'';$('mvoice').value=CFG.mvoice||'vi-VN-HoaiMyNeural';fillVoices();$('vrate').value=CFG.vrate||1;$('vpitch').value=CFG.vpitch||1;
   $('asay').value=toKV(CFG.asay);$('pron').value=toKV(CFG.pron);
@@ -3192,6 +3465,35 @@ function openSet(){
   $('set').classList.add('show');$('scrim').classList.add('show');
 }
 function closeSet(){$('set').classList.remove('show');$('scrim').classList.remove('show')}
+/* ===== bộ cài đặt riêng cho game ĐUA ===== */
+function fillRaceForm(){
+  const F=[['rdist','raceDist',360],['rbase','raceBase',26],['rcd','raceCd',2.4],['rmax','raceMax',40],
+    ['rtapkick','raceTapKick',2.1],['rtapcap','raceTapCap',9],['rstartmax','raceStartMax',.85],['rstartper','raceStartPer',.055],
+    ['rflashdur','raceFlashDur',2.2],['rflashmul','raceFlashMul',1.75],['rdragdur','raceDragDur',6],['rdragmax','raceDragMax',14],
+    ['rdragmul','raceDragMul',2.35],['rdragend','raceDragEnd',.55],['rboost','raceBoost',3.2],['rslow','raceSlow',3.2],
+    ['rice','raceIce',3.2],['rliketap','raceLikeTap',4]];
+  F.forEach(([id,k,d])=>{const el=$(id);if(el)el.value=(CFG[k]===undefined?d:CFG[k])});
+  ['rtap|raceTapCmt','rlike|raceTapLike','rdbl|raceDbl'].forEach(p=>{
+    const [id,k]=p.split('|');const el=$(id);if(el)el.checked=CFG[k]!==false});
+}
+function readRaceForm(){
+  const N={rdist:['raceDist',360,80,5000],rbase:['raceBase',26,6,90],rcd:['raceCd',2.4,.5,20],rmax:['raceMax',40,2,200],
+    rtapkick:['raceTapKick',2.1,0,20],rtapcap:['raceTapCap',9,0,40],rstartmax:['raceStartMax',.85,0,3],rstartper:['raceStartPer',.055,0,.2],
+    rflashdur:['raceFlashDur',2.2,0,15],rflashmul:['raceFlashMul',1.75,1,6],rdragdur:['raceDragDur',6,0,30],rdragmax:['raceDragMax',14,1,60],
+    rdragmul:['raceDragMul',2.35,1,8],rdragend:['raceDragEnd',.55,.2,8],rboost:['raceBoost',3.2,0,20],rslow:['raceSlow',3.2,0,20],
+    rice:['raceIce',3.2,0,20],rliketap:['raceLikeTap',4,1,20]};
+  Object.entries(N).forEach(([id,[k,d,lo,hi]])=>{const el=$(id);if(!el)return;const v=Number(el.value);
+    CFG[k]=clamp(Number.isFinite(v)?v:d,lo,hi)});
+  ['rtap|raceTapCmt','rlike|raceTapLike','rdbl|raceDbl'].forEach(p=>{const [id,k]=p.split('|');const el=$(id);if(el)CFG[k]=el.checked});
+  if(RACE.on&&RACE.phase==='lobby'){RACE.dist=CFG.raceDist}
+}
+function resetRaceCfg(){
+  ['raceDist','raceBase','raceCd','raceMax','raceTapKick','raceTapCap','raceStartMax','raceStartPer',
+   'raceFlashDur','raceFlashMul','raceDragDur','raceDragMax','raceDragMul','raceDragEnd',
+   'raceBoost','raceSlow','raceIce','raceLikeTap','raceTapCmt','raceTapLike','raceDbl'].forEach(k=>CFG[k]=DEF[k]);
+  fillRaceForm();try{localStorage.setItem('lapdat3.cfg',JSON.stringify(CFG))}catch(e){}
+  toast('↺ Đã trả cài đặt đua về mặc định');
+}
 function readRules(){
   const out=[];
   document.querySelectorAll('#rl .rr').forEach(d=>{
@@ -3212,9 +3514,7 @@ function saveCfg(go,stay){
   CFG.legend=$('leg').checked;
   CFG.music=$('mus').checked;CFG.vol=+$('vol').value;CFG.sfx=$('sfx').checked;CFG.voice=$('voi').checked;
   CFG.vg=$('vg').value.trim();CFG.vf=$('vf').value.trim();CFG.vs=$('vs').value.trim();CFG.vj=$('vj').value.trim();CFG.vno=$('vno').value.trim();
-  if($('rdist')){CFG.raceDist=Math.max(80,+$('rdist').value||360);CFG.raceBase=clamp(+$('rbase').value||26,6,90);
-    CFG.raceTapCmt=$('rtap').checked;CFG.raceTapLike=$('rlike').checked;
-    RACE.dist=CFG.raceDist;RACE_CFG.base=CFG.raceBase}
+  readRaceForm();
   CFG.joinv=$('jn').checked;CFG.tkspeed=+$('tks').value||30;CFG.readc=$('rdc').checked;CFG.lreward=$('lrw').checked;CFG.lucky=$('lky').checked;CFG.luckySec=Math.max(30,+$('lsc').value||150);CFG.bigGift=Math.max(1,+$('bgf').value||1000);CFG.replies=$('rep').value;CFG.clrTop=$('clr').checked;CFG.tips=$('tps').checked;CFG.tipSec=Math.max(20,+$('tsec').value||70);CFG.lms=Math.max(50,+$('lms').value||500);
   CFG.asay=parseKV($('asay').value);CFG.pron=parseKV($('pron').value);
   CFG.veng=$('veng').value;CFG.ttsurl=$('tts').value.trim();CFG.mvoice=$('mvoice').value;CFG.vvoice=$('vsel').value;CFG.vrate=+$('vrate').value||1;CFG.vpitch=+$('vpitch').value||1;
@@ -3231,7 +3531,7 @@ function resetVoice(){
   CFG.asay=Object.assign({},DEF_ASAY);CFG.pron=Object.assign({},DEF_PRON);
   saveLS();openSet();
 }
-const BK_KEYS=['ws','uid','key','token','rate','hold','goalw','likeBlocks','legend','likeOn','npcAI','gimg','music','vol','sfx','voice','vg','vf','vs','vj','vno','veng','ttsurl','mvoice','vvoice','vrate','vpitch','joinv','raceDist','raceBase','raceTapCmt','raceTapLike','clrTop','tkspeed','readc','lreward','lucky','luckySec','bigGift','replies','tips','tipSec','lms','asay','pron','rules'];
+const BK_KEYS=['ws','uid','key','token','rate','hold','goalw','likeBlocks','legend','likeOn','npcAI','gimg','music','vol','sfx','voice','vg','vf','vs','vj','vno','veng','ttsurl','mvoice','vvoice','vrate','vpitch','joinv','raceDist','raceBase','raceTapCmt','raceTapLike','raceDbl','raceCd','raceMax','raceTapKick','raceTapCap','raceStartMax','raceStartPer','raceFlashDur','raceFlashMul','raceDragDur','raceDragMax','raceDragMul','raceDragEnd','raceBoost','raceSlow','raceIce','raceLikeTap','clrTop','tkspeed','readc','lreward','lucky','luckySec','bigGift','replies','tips','tipSec','lms','asay','pron','rules'];
 const bkmsg=t=>{$('bkmsg').textContent=t};
 function buildBackup(){
   saveCfg(false,true);
