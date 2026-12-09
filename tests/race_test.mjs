@@ -58,11 +58,13 @@ const R=await pg.evaluate(()=>{
   for(let i=0;i<120*120;i++){simStep(1/120);if(RACE.winner){sawWinner=RACE.winner.who;break}}
   if(!sawWinner&&RACE.phase==='countdown')sawWinner='(ván trước đã xong)';
   log('M9 có người thắng',!!sawWinner,{winner:sawWinner,t:+RACE.t.toFixed(1),phase:RACE.phase});
+  // sau khi chốt top → tự mở LAP kế tiếp (không về xưởng)
   for(let i=0;i<8*120;i++)simStep(1/120);
-  log('M10 tự về xưởng sau ván',RACE.phase==='lobby'&&RACE.racers.size===0,{phase:RACE.phase,t:+RACE.t.toFixed(1),joined:RACE.joined.size});
-  // M10b: người đã tham gia trước đó quay lại được
-  raceJoin('Minh');
-  log('M10b người cũ vào lại xưởng',RACE.phase==='lobby'&&RACE.racers.size===1,{n:RACE.racers.size});
+  log('M10 tự sang lap mới sau ván',RACE.lap>=2&&RACE.phase!=='lobby'&&RACE.racers.size>0,
+    {phase:RACE.phase,lap:RACE.lap,n:RACE.racers.size});
+  // M10b: bảng top giữ kết quả lap trước
+  log('M10b bảng top còn dữ liệu',RACE.topAll.length>0||RACE.best.length>0,
+    {topAll:RACE.topAll.length,best:RACE.best.length});
   // M11: quay lại game tháp
   stopRace();
   log('M11 quay lại tháp',!RACE.on&&!$('race').classList.contains('show'),{});
