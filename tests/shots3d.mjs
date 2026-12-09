@@ -25,7 +25,7 @@ await pg.screenshot({path:'./s1_blocks3d.png'});
 await pg.evaluate(()=>{pickGame('race')});
 await sleep(1200);
 await pg.screenshot({path:'./s2_lobby.png'});
-const lobby=await pg.evaluate(()=>({phase:RACE.phase,n:RACE.racers.size,joinBtn:getComputedStyle($('rcJoinB')).display,startBtn:getComputedStyle($('rcStart')).display,startDisabled:$('rcStart').disabled}));
+const lobby=await pg.evaluate(()=>({phase:RACE.phase,n:RACE.racers.size,startBtn:getComputedStyle($('rcStart')).display,startDisabled:$('rcStart').disabled}));
 // ---- 3) join 4 người rồi bắt đầu ----
 await pg.evaluate(()=>{['Minh','Trung','Lan','Hùng'].forEach(n=>raceJoin(n))});
 await sleep(700);
