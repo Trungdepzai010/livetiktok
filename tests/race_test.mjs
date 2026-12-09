@@ -21,18 +21,25 @@ const R=await pg.evaluate(()=>{
   pickGame('race');
   log('M2 chuyển sang đua',RACE.on&&$('race').classList.contains('show')&&!$('menu').classList.contains('show'),
       {phase:RACE.phase,racers:RACE.racers.size});
+  log('M2b mở xưởng đua trước',RACE.phase==='lobby'&&RACE.racers.size===0,{phase:RACE.phase,n:RACE.racers.size});
   // M3: người xem join thành tay đua
   const before=RACE.racers.size;
   raceJoin('Minh');raceJoin('Trung');raceJoin('Lan');
-  log('M3 join thành tay đua',RACE.racers.size>=before+1,{n:RACE.racers.size,keys:[...RACE.racers.keys()]});
+  log('M3 join thành tay đua',RACE.racers.size>=before+1&&RACE.phase==='lobby',{n:RACE.racers.size,keys:[...RACE.racers.keys()],phase:RACE.phase});
+  // M3b: người chưa bấm tham gia thì không có xe, quà không tác dụng
+  raceAction('flash','Người lạ');raceTapInput('Người lạ');
+  log('M3b người chưa join không có xe',!RACE.racers.get('nguoila'),{has:!!RACE.racers.get('nguoila')});
+  // bắt đầu ván
+  raceStartCountdown();
+  log('M3c bấm bắt đầu → đếm ngược',RACE.phase==='countdown',{phase:RACE.phase});
   // M4: tap trong đếm ngược tăng startBoost
   for(let i=0;i<12;i++)raceTapInput('Minh');
   log('M4 tap tăng xuất phát',RACE.startBoost>1.3,{boost:+RACE.startBoost.toFixed(2),taps:+RACE.taps.toFixed(1)});
   // M5: chạy 8s (đủ để qua đếm ngược, chưa hết ván 360m)
   for(let i=0;i<8*120;i++)simStep(1/120);
-  const me=RACE.me,minh=RACE.racers.get('minh');
-  log('M5 ván chạy được',me&&me.dist>50,
-      {phase:RACE.phase,t:+RACE.t.toFixed(1),meDist:+me.dist.toFixed(0),meV:+me.v.toFixed(1)});
+  const me=RACE.racers.get('minh')||RACE.me;
+  log('M5 ván chạy được',!!me&&me.dist>50,
+      {phase:RACE.phase,t:+RACE.t.toFixed(1),who:me&&me.who,meDist:+((me&&me.dist)||0).toFixed(0),meV:+((me&&me.v)||0).toFixed(1)});
   // M6: Super Flash tăng tốc (đo đúng người được tặng)
   let minhR=RACE.racers.get('minh');
   if(!minhR){minhR=raceNewRacer('Minh')}
@@ -52,7 +59,10 @@ const R=await pg.evaluate(()=>{
   if(!sawWinner&&RACE.phase==='countdown')sawWinner='(ván trước đã xong)';
   log('M9 có người thắng',!!sawWinner,{winner:sawWinner,t:+RACE.t.toFixed(1),phase:RACE.phase});
   for(let i=0;i<8*120;i++)simStep(1/120);
-  log('M10 tự mở ván mới',RACE.phase==='countdown'||RACE.phase==='run',{phase:RACE.phase,t:+RACE.t.toFixed(1)});
+  log('M10 tự về xưởng sau ván',RACE.phase==='lobby'&&RACE.racers.size===0,{phase:RACE.phase,t:+RACE.t.toFixed(1),joined:RACE.joined.size});
+  // M10b: người đã tham gia trước đó quay lại được
+  raceJoin('Minh');
+  log('M10b người cũ vào lại xưởng',RACE.phase==='lobby'&&RACE.racers.size===1,{n:RACE.racers.size});
   // M11: quay lại game tháp
   stopRace();
   log('M11 quay lại tháp',!RACE.on&&!$('race').classList.contains('show'),{});
@@ -61,8 +71,10 @@ const R=await pg.evaluate(()=>{
   // M13: mở lại được menu + đua lại
   openMenu();const mOpen=$('menu').classList.contains('show');closeMenu();pickGame('race');
   for(let i=0;i<30*120;i++)simStep(1/120);
-  const dd=RACE.me?RACE.me.dist:0;
-  log('M14 đua lại được',RACE.on&&RACE.racers.size>=1&&!!RACE.me,{phase:RACE.phase,dist:+dd.toFixed(0)});
+  raceJoin('Lan');raceStartCountdown();
+  let dd=0;for(let i=0;i<120*8;i++){simStep(1/120);const q=RACE.racers.get('lan');if(q)dd=q.dist}
+  dd=RACE.racers.get('lan')?RACE.racers.get('lan').dist:0;
+  log('M14 đua lại được',RACE.on&&RACE.racers.size>=1&&dd>0,{phase:RACE.phase,dist:+dd.toFixed(0),n:RACE.racers.size});
   stopRace();
   return {out,errCount:0};
 });

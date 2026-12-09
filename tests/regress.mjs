@@ -33,11 +33,26 @@ const R=await pg.evaluate(()=>{
   for(let r=0;r<ROWS;r++){let k=0;for(let c=0;c<COLS;c++)if(grid[r*COLS+c])k++;if(k!==rowCnt[r])bad++}
   for(let i=0;i<N;i++)if(grid[i])n++;
   log('C bất biến lưới',bad===0&&n===filled,{bad,n,filled});
-  // D) cài đặt đua: đổi cự ly + tốc độ
-  CFG.raceDist=200;CFG.raceBase=40;
+  // D) bộ setting riêng của game đua: mở Cài đặt → tab Đua → sửa → Lưu
+  CFG.raceDist=200;CFG.raceBase=40;CFG.raceTapKick=5;CFG.raceDragMax=20;CFG.raceCd=1.2;
   pickGame('race');
-  log('D cài đặt áp dụng',RACE.dist===200&&RACE_CFG.base===40,{dist:RACE.dist,base:RACE_CFG.base});
+  openSet();
+  const tabShown=$('tabRace').style.display!=='none';
+  $('rdist').value=240;$('rbase').value=33;$('rdragmax').value=25;$('rcd').value=1.5;
+  saveCfg(false,true);
+  const applied=CFG.raceDist===240&&CFG.raceBase===33&&RACE_CFG.dragonMax===25&&RACE_CFG.startWin===1.5;
+  log('D cài đặt đua áp dụng',applied&&tabShown,{dist:CFG.raceDist,base:CFG.raceBase,dragMax:RACE_CFG.dragonMax,cd:RACE_CFG.startWin,tab:tabShown});
+  closeSet();
+  // D2) ẩn tab Đua khi về game tháp
+  stopRace();openSet();
+  const hidden=$('tabRace').style.display==='none';
+  closeSet();
+  log('D2 tab Đua ẩn khi chơi tháp',hidden,{hidden});
+  pickGame('race');
+  // cự ly mới áp vào RACE khi mở xưởng
+  log('D3 cự ly vào xưởng',RACE.dist===240,{dist:RACE.dist});
   // E) đua với cài đặt mới, xong ván
+  raceJoin('Minh');raceJoin('Lan');raceStartCountdown();
   let saw=null;for(let i=0;i<120*120;i++){simStep(1/120);if(RACE.winner){saw=RACE.winner.who;break}}
   log('E đua xong ván',!!saw,{winner:saw,phase:RACE.phase});
   // F) tắt nhận comment tap
