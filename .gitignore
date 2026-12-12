@@ -1,2 +1,5 @@
 node_modules/
 package-lock.json
+
+# ảnh chụp khi test (không cần đưa lên repo)
+*.png
