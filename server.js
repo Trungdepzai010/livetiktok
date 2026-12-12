@@ -14,6 +14,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { aiAnswer, aiReset, aiMeta } from './ai.js';
 
 /* ---------- chuẩn hoá sự kiện (thuần, không cần thư viện ngoài) ---------- */
 export const num = (...v) => { for (const x of v) { const n = Number(x); if (Number.isFinite(n) && n > 0) return n } return 0 };
@@ -187,6 +188,57 @@ export class Room {
 }
 
 /* ---------- giọng đọc Microsoft (miễn phí, qua thư viện node-edge-tts) ---------- */
+/* ============================================================
+   /ai  —  AI trả lời comment người xem (thật, tự suy nghĩ)
+   POST { comment, who, persona?, game? }  →  { text, src, ms }
+   Key lấy từ biến môi trường: GROQ_API_KEY, GEMINI_API_KEY
+   (hoặc header x-groq-key / x-gemini-key để chủ live tự nhập trong game)
+   ============================================================ */
+const AI_RATE = new Map();          // ip → [timestamps]
+const AI_RATE_MAX = 30, AI_RATE_WIN = 60000;
+let aiLastCall = 0;
+export async function handleAI(url, req, res) {
+  const send = (code, obj) => {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' });
+    res.end(JSON.stringify(obj));
+  };
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-groq-key, x-gemini-key', 'access-control-allow-methods': 'POST, GET, OPTIONS' });
+    return res.end();
+  }
+  if (req.method === 'GET') {
+    const m = aiMeta();
+    return send(200, { ok: true, ...m, keys: { groq: !!process.env.GROQ_API_KEY, gemini: !!process.env.GEMINI_API_KEY } });
+  }
+  if (req.method !== 'POST') return send(405, { ok: false, error: 'method' });
+
+  // giới hạn tần suất theo IP (chống spam / đốt quota)
+  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const now = Date.now();
+  const arr = (AI_RATE.get(ip) || []).filter(t => now - t < AI_RATE_WIN);
+  if (arr.length >= AI_RATE_MAX) return send(429, { ok: false, error: 'quá nhiều yêu cầu, thử lại sau' });
+  arr.push(now); AI_RATE.set(ip, arr);
+  if (AI_RATE.size > 500) for (const [k, v] of AI_RATE) if (!v.some(t => now - t < AI_RATE_WIN)) AI_RATE.delete(k);
+
+  let body = '';
+  req.on('data', c => { body += c; if (body.length > 20000) req.destroy() });
+  req.on('end', async () => {
+    let j = {};
+    try { j = JSON.parse(body || '{}') } catch { return send(400, { ok: false, error: 'JSON lỗi' }) }
+    const comment = String(j.comment || '').slice(0, 400);
+    if (!comment.trim()) return send(400, { ok: false, error: 'thiếu comment' });
+    const grokKey = req.headers['x-groq-key'] || j.groqKey || process.env.GROQ_API_KEY || '';
+    const geminiKey = req.headers['x-gemini-key'] || j.geminiKey || process.env.GEMINI_API_KEY || '';
+    const t0 = Date.now();
+    aiLastCall = t0;
+    const r = await aiAnswer(comment, String(j.who || 'bạn').slice(0, 40), {
+      grokKey: String(grokKey), geminiKey: String(geminiKey),
+      persona: String(j.persona || 'vui'), game: (j.game && typeof j.game === 'object') ? j.game : {}
+    });
+    send(200, { ok: true, text: r.text, src: r.src, ms: Date.now() - t0, error: r.error || undefined });
+  });
+}
+
 export async function handleTTS(url, res, { token = '', gen = null, cache = new Map() } = {}) {
   const cors = { 'access-control-allow-origin': '*' };
   const q = k => url.searchParams.get(k) || '';
@@ -311,6 +363,7 @@ async function start() {
     if (u && u.pathname === '/tts') return handleTTS(u, res, { token: TOKEN, gen: ttsGen, cache: ttsCache });
     if (u && u.pathname === '/gifts' && cfg.mode === 'connector') return handleGiftsConnector(u, res, { token: TOKEN, lib, seen: cfg.gifts, cache: giftCache });
     if (u && u.pathname === '/gifts') return handleGifts(u, res, { token: TOKEN, key: process.env.UPSTREAM_KEY || process.env.TIKTOOLS_API_KEY || '', cache: giftCache });
+    if (u && u.pathname === '/ai') return handleAI(u, req, res);
     // phục vụ game (index.html) để mở thẳng bằng link Railway / localhost
     if (u && (u.pathname === '/' || u.pathname === '/index.html')) {
       let html = '';
