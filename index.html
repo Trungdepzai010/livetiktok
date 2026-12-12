@@ -503,6 +503,11 @@ body.racing{background:#05070f}
           </label>
         </div>
         <div class="row" style="gap:6px;flex-wrap:wrap;margin:2px 0">
+          <label class="fld" style="flex:1 1 100%"><span>URL server AI <b style="opacity:.6">(để trống = tự tìm)</b></span>
+            <input id="aiurl" type="url" placeholder="https://xxx.up.railway.app" autocomplete="off">
+          </label>
+        </div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin:2px 0">
           <label class="fld" style="flex:1 1 130px"><span>Groq API key <b style="opacity:.6">(nhanh, free)</b></span>
             <input id="aigroq" type="password" placeholder="gsk_… (console.groq.com)" autocomplete="off">
           </label>
@@ -730,7 +735,7 @@ const DEF_RULES=[
   {on:'gift',p:'hand hearts',do:'boost'},{on:'gift',p:'love you',do:'freeze'},{on:'gift',p:'perfume',do:'rain'},
   {on:'gift',p:'galaxy',do:'meteor'},{on:'gift',p:'lion',do:'win+3'},
   {on:'follow',p:'',do:'boost'},{on:'share',p:'',do:'rain'},{on:'like',p:'100',do:'rain'},{on:'comment',p:'xây',do:'blocks5'}];
-const DEF={ws:'',uid:'',token:'',key:'',rate:15,hold:10,goalw:15,likeBlocks:1,legend:true,gimg:{},music:true,vol:35,sfx:true,voice:true,vg:'Cảm ơn {ten} đã gửi tặng {qua}',vf:'Cảm ơn {ten} đã follow, hoan hô!',vs:'Cảm ơn {ten} đã chia sẻ, bạn quá tốt!',vj:'Chào mừng {ten} ghé live, ở lại chơi với tui nha',veng:'ms',ttsurl:'',mvoice:'vi-VN-HoaiMyNeural',vvoice:'',vrate:1,vpitch:1,vno:'Cảm ơn {ten} thật nhiều thật nhiều luôn! Bạn hãy chọn một món quà có tương tác để chơi với tôi nha, nhìn bảng hai bên màn hình nè',likeOn:true,npcAI:true,aiReply:true,aiPersona:'vui',aiGroq:'',aiGem:'',raceDist:360,raceBase:26,raceTapCmt:true,raceTapLike:true,raceDbl:true,raceCd:2.4,raceMax:40,
+const DEF={ws:'',uid:'',token:'',key:'',rate:15,hold:10,goalw:15,likeBlocks:1,legend:true,gimg:{},music:true,vol:35,sfx:true,voice:true,vg:'Cảm ơn {ten} đã gửi tặng {qua}',vf:'Cảm ơn {ten} đã follow, hoan hô!',vs:'Cảm ơn {ten} đã chia sẻ, bạn quá tốt!',vj:'Chào mừng {ten} ghé live, ở lại chơi với tui nha',veng:'ms',ttsurl:'',mvoice:'vi-VN-HoaiMyNeural',vvoice:'',vrate:1,vpitch:1,vno:'Cảm ơn {ten} thật nhiều thật nhiều luôn! Bạn hãy chọn một món quà có tương tác để chơi với tôi nha, nhìn bảng hai bên màn hình nè',likeOn:true,npcAI:true,aiReply:true,aiPersona:'vui',aiGroq:'',aiGem:'',aiUrl:'',raceDist:360,raceBase:26,raceTapCmt:true,raceTapLike:true,raceDbl:true,raceCd:2.4,raceMax:40,
  raceTapKick:2.1,raceTapCap:9,raceStartMax:.85,raceStartPer:.055,raceFlashDur:2.2,raceFlashMul:1.75,
  raceDragDur:6,raceDragMax:14,raceDragMul:2.35,raceDragEnd:.55,raceBoost:3.2,raceSlow:3.2,raceIce:3.2,raceLikeTap:4,tkspeed:30,readc:false,lreward:true,bigGift:1000,lucky:true,luckySec:150,replies:DEF_REPLIES,clrTop:true,joinv:true,tips:true,tipSec:70,lms:500,asay:DEF_ASAY,pron:DEF_PRON,rules:DEF_RULES};
 function migrateRules(c){
@@ -1784,13 +1789,31 @@ function aiPick(kind){
    mạng lỗi) → rơi về kho câu sẵn để live không bị "câm". */
 const AI_NET={ok:null,at:0,fail:0,lastSrc:''};   // trạng thái kết nối AI
 function aiEndpoint(){
-  // ưu tiên: URL cấu hình tay > cùng origin với server đang phục vụ trang
-  if(CFG.aiUrl)return String(CFG.aiUrl).replace(/\/$/,'');
+  // 1) URL cấu hình tay (ưu tiên cao nhất)
+  if(CFG.aiUrl)return String(CFG.aiUrl).trim().replace(/\/+$/,'');
+  // 2) suy ra từ link server WS đang dùng: wss://xxx.up.railway.app → https://xxx.up.railway.app
+  const ws=(CFG.ws||'').trim();
+  if(ws&&!/tik\.tools|eulerstream/i.test(ws)){
+    try{
+      const u=new URL(ws);
+      if(/^wss?:$/.test(u.protocol))
+        return (u.protocol==='wss:'?'https:':'http:')+'//'+u.host;
+    }catch(e){}
+  }
+  // 3) cùng origin với trang đang mở
   try{
     if(location.protocol==='http:'||location.protocol==='https:')return location.origin;
   }catch(e){}
   return '';
 }
+/* nói rõ vì sao không gọi được server */
+function aiWhyFail(){
+  if(!aiEndpoint())return location.protocol==='file:'
+    ? 'Trang đang mở dạng file — cần mở qua server, hoặc nhập URL server ở ô bên dưới'
+    : 'Chưa biết server ở đâu — nhập URL server ở ô bên dưới';
+  return 'Không kết nối được server — kiểm tra server đã chạy/chưa deploy lại';
+}
+setTimeout(()=>{try{aiProbe()}catch(e){}},1200);
 function aiGameCtx(){
   const g={};
   try{
@@ -1811,32 +1834,188 @@ function aiGameCtx(){
   }catch(e){}
   return g;
 }
-function aiReplyNet(t,who){
-  const base=aiEndpoint();
-  if(!base)return Promise.resolve(null);          // không có server → fallback
+/* ============================================================================
+   AI có 3 chế độ, tự chọn theo hoàn cảnh:
+     A) có server (node/server Railway)  → gọi /ai, giấu key, có bộ nhớ chung
+     B) không có server (GitHub Pages)   → gọi THẲNG API của Groq/Gemini
+        (cả 2 hãng đều cho phép CORS từ trình duyệt, key nằm trong máy bạn)
+     C) không có key / mất mạng          → bộ sinh câu offline
+   ============================================================================ */
+/* dò xem chỗ đang mở có /ai thật không (GitHub Pages thì không).
+   Dò 1 lần, nhớ kết quả — không hỏi lại mỗi comment. */
+const AI_PROBE={state:'?',at:0};      // '?' chưa dò | 'yes' có | 'no' không có
+function aiProbe(){
+  const ep=aiEndpoint();
+  if(!ep)return Promise.resolve(false);
+  if(AI_PROBE.state!=='?'&&Date.now()-AI_PROBE.at<600000)
+    return Promise.resolve(AI_PROBE.state==='yes');
   const ac=(typeof AbortController==='function')?new AbortController():null;
-  const tm=ac?setTimeout(()=>{try{ac.abort()}catch(e){}},6000):null;
-  return fetch(base+'/ai',{
-    method:'POST',
-    headers:{'content-type':'application/json',
-      ...(CFG.aiGroq?{'x-groq-key':CFG.aiGroq}:{}),
-      ...(CFG.aiGem?{'x-gemini-key':CFG.aiGem}:{})},
-    body:JSON.stringify({comment:String(t),who:String(who||'bạn'),
-      persona:CFG.aiPersona||'vui',game:aiGameCtx()}),
-    signal:ac?ac.signal:undefined
-  }).then(r=>{
-    clearTimeout(tm);
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    return r.json();
-  }).then(j=>{
-    if(!j||!j.ok||!j.text)throw new Error('trả lời rỗng');
-    AI_NET.ok=true;AI_NET.at=Date.now();AI_NET.fail=0;AI_NET.lastSrc=j.src||'';
-    return {text:j.text,src:j.src||'',ms:j.ms||0};
-  }).catch(e=>{
-    clearTimeout(tm);
-    AI_NET.ok=false;AI_NET.fail++;
-    return null;
+  const tm=ac?setTimeout(()=>{try{ac.abort()}catch(e){}},4000):null;
+  return fetch(ep+'/ai',{method:'GET',signal:ac?ac.signal:undefined})
+    .then(r=>{clearTimeout(tm);
+      const ok=r.ok;
+      /* 404/405 = có server nhưng thiếu route; trang tĩnh luôn trả 200 HTML.
+         Phân biệt bằng content-type JSON. */
+      return r.headers.get('content-type')||'';
+    })
+    .then(ct=>{
+      const yes=/json/i.test(ct);
+      AI_PROBE.state=yes?'yes':'no';AI_PROBE.at=Date.now();
+      return yes;
+    })
+    .catch(()=>{clearTimeout(tm);AI_PROBE.state='no';AI_PROBE.at=Date.now();return false});
+}
+function aiMode(){
+  if(!aiEndpoint())return (CFG.aiGroq||CFG.aiGem)?'direct':'offline';
+  if(AI_PROBE.state==='yes')return 'server';
+  if(AI_PROBE.state==='no')return (CFG.aiGroq||CFG.aiGem)?'direct':'offline';
+  return 'server';    // chưa dò → thử server trước, hỏng thì tự rơi về direct
+}
+const GROQ_API='https://api.groq.com/openai/v1/chat/completions';
+const GEM_API='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+
+/* --- dựng prompt giống hệt phía server (để offline/direct cho câu trả lời đồng nhất) --- */
+const AI_PERSONA={
+  vui:'Bạn là một người dẫn chương trình vui tính, thân thiện, nói chuyện như bạn bè. Dùng từ ngữ đời thường, thỉnh thoảng hài hước nhẹ.',
+  hai:'Bạn là một MC hài hước, hay chọc cười, nói câu gì cũng duyên. Nhưng không xúc phạm ai.',
+  deadpan:'Bạn nói chuyện kiểu lạnh lùng, ít cảm xúc nhưng thâm thuý, cộc lốc, không dùng emoji.',
+  co:'Bạn là bé gái 12 tuổi dễ thương, hay dùng từ "nha", "ạ", "hihi", nhiều emoji dễ thương.',
+  nghiem:'Bạn nói chuyện lịch sự, nghiêm túc, tử tế, xưng "tôi" gọi "bạn". Không dùng emoji.'
+};
+function aiFacts(){
+  const g=aiGameCtx(),f=[];
+  if(g.mode==='race')f.push('Đang ở chế độ ĐUA XE (1 vòng quanh đường đua, '+(g.racers||0)+' tay đua).');
+  else if(g.mode)f.push('Đang chơi game Lắp Đất xây tháp.');
+  if(g.floor!=null)f.push('Tháp đang ở tầng '+g.floor+'/'+(g.rows||300)+'.');
+  if(g.blocks!=null)f.push('Đã lắp '+g.blocks+'/'+(g.totalBlocks||6000)+' khối.');
+  if(g.win!=null)f.push('Điểm win hiện tại: '+g.win+'/'+(g.goal||15)+'.');
+  if(g.topName)f.push('Người dẫn đầu bảng là '+g.topName+' với '+(g.topWin||0)+' win.');
+  if(g.watchers!=null)f.push('Đang có khoảng '+g.watchers+' người xem.');
+  if(g.liveId)f.push('Live của kênh @'+g.liveId+'.');
+  return f.join(' ');
+}
+function aiSys(){
+  return [
+    AI_PERSONA[CFG.aiPersona]||AI_PERSONA.vui,
+    'Bạn đang trực tiếp trả lời bình luận của người xem trong một buổi live stream TikTok.',
+    'QUY TẮC BẮT BUỘC:',
+    '- Trả lời bằng tiếng Việt tự nhiên, đúng trọng tâm câu hỏi.',
+    '- NGẮN: tối đa 25 từ, thường 1 câu. Đây là comment live, không phải bài văn.',
+    '- Gọi tên người xem (nếu có) cho thân mật, nhưng không lặp tên 2 lần.',
+    '- Không dùng markdown, không bọc ngoặc kép, không ghi "AI:" hay "Trả lời:".',
+    '- Không bịa thông tin về giải thưởng hay tiền nếu không được cho biết.',
+    '- Nếu bị chửi: đáp lại bình tĩnh, dí dỏm, không đáp trả tục.',
+    aiFacts()?'- Bối cảnh thật lúc này: '+aiFacts():''
+  ].filter(Boolean).join('\n');
+}
+function aiUser(t,who){
+  return (who||'Người xem')+' vừa bình luận: "'+String(t).slice(0,300)+'"\nHãy trả lời đúng vai và ngắn gọn.';
+}
+function aiNeedsThinking(t){
+  const x=String(t);
+  if(x.length>90)return true;
+  if(/[?？]/.test(x))return true;
+  return /\b(tai sao|vi sao|tại sao|vì sao|the nao|thế nào|la gi|là gì|bao nhieu|bao nhiêu|o dau|ở đâu|lam sao|làm sao)\b/i.test(x);
+}
+function aiClean(raw){
+  let s=String(raw||'').replace(/\s+/g,' ').trim();
+  s=s.replace(/^["'“”‘’]+/,'').replace(/["'“”‘’]+$/,'');
+  s=s.replace(/^\s*(AI|Trả lời|Reply|NPC)\s*[:：]\s*/i,'');
+  s=s.replace(/[*_`#]/g,'');
+  if(s.length>200)s=s.slice(0,200).replace(/[,\s]+$/,'')+'…';
+  return s;
+}
+function aiGood(s){
+  if(!s||s.length<2)return false;
+  if(/not sure|i cannot|i can't|as an ai|tôi không thể/i.test(s))return false;
+  return true;
+}
+/* --- gọi thẳng API từ trình duyệt --- */
+function netGroq(t,who){
+  const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},8000);
+  return fetch(GROQ_API,{method:'POST',
+    headers:{'content-type':'application/json',authorization:'Bearer '+CFG.aiGroq},
+    body:JSON.stringify({model:'llama-3.1-8b-instant',temperature:.9,max_tokens:120,top_p:.95,
+      messages:[{role:'system',content:aiSys()},{role:'user',content:aiUser(t,who)}]}),
+    signal:ac.signal
+  }).then(r=>{clearTimeout(tm);if(!r.ok)throw new Error('groq '+r.status);return r.json()})
+    .then(j=>aiClean(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content));
+}
+function netGemini(t,who){
+  const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},9000);
+  return fetch(GEM_API+'?key='+encodeURIComponent(CFG.aiGem),{method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({systemInstruction:{parts:[{text:aiSys()}]},
+      contents:[{role:'user',parts:[{text:aiUser(t,who)}]}],
+      generationConfig:{temperature:.95,maxOutputTokens:200,topP:.95}}),
+    signal:ac.signal
+  }).then(r=>{clearTimeout(tm);if(!r.ok)throw new Error('gemini '+r.status);return r.json()})
+    .then(j=>{
+      const p=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
+      return aiClean(p.map(x=>x.text||'').join(''));
+    });
+}
+/* chạy 2 model song song, model ưu tiên có 700ms, sau đó lấy cái nhanh */
+function aiRace(jobs){
+  return new Promise((resolve,reject)=>{
+    if(!jobs.length)return reject(new Error('không có key'));
+    let done=false,errs=0;
+    const timer=setTimeout(()=>{if(!done){done=true;resolve(null)}},8000);
+    jobs.forEach(([src,p],idx)=>{
+      p.then(txt=>{
+        if(done)return;
+        if(!aiGood(txt)){if(++errs>=jobs.length){done=true;clearTimeout(timer);reject(new Error('câu trả lời không dùng được'))}return}
+        if(idx===0){done=true;clearTimeout(timer);resolve({text:txt,src})}
+      }).catch(()=>{if(++errs>=jobs.length&&!done){done=true;clearTimeout(timer);reject(new Error('tất cả model lỗi'))}});
+    });
+    // nếu job ưu tiên chậm, nhường cho cái nhanh
+    setTimeout(()=>{
+      if(!done&&jobs[1]){
+        jobs[1][1].then(txt=>{if(!done&&aiGood(txt)){done=true;clearTimeout(timer);resolve({text:txt,src:jobs[1][0]})}}).catch(()=>{});
+      }
+    },700);
   });
+}
+function aiReplyNet(t,who){
+  /* A) qua server (chỉ khi đã xác nhận có /ai, hoặc chưa dò) */
+  if(aiEndpoint()&&AI_PROBE.state!=='no'){
+    const base=aiEndpoint();
+    const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},9000);
+    return fetch(base+'/ai',{method:'POST',
+      headers:{'content-type':'application/json',
+        ...(CFG.aiGroq?{'x-groq-key':CFG.aiGroq}:{}),
+        ...(CFG.aiGem?{'x-gemini-key':CFG.aiGem}:{})},
+      body:JSON.stringify({comment:String(t),who:String(who||'bạn'),
+        persona:CFG.aiPersona||'vui',game:aiGameCtx()}),
+      signal:ac.signal
+    }).then(r=>{clearTimeout(tm);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+      .then(j=>{
+        if(!j||!j.ok||!j.text)throw new Error('trả lời rỗng');
+        AI_NET.ok=true;AI_NET.at=Date.now();AI_NET.fail=0;AI_NET.lastSrc=j.src||'server';
+        return {text:j.text,src:j.src||'server',ms:j.ms||0};
+      })
+      .catch(()=>{AI_NET.ok=false;AI_NET.fail++;
+        /* server tắc/là trang tĩnh → nhớ lại để lần sau gọi thẳng luôn */
+        if(AI_PROBE.state==='?'){AI_PROBE.state='no';AI_PROBE.at=Date.now()}
+        if(CFG.aiGroq||CFG.aiGem)return aiDirect(t,who);
+        return null;
+      });
+  }
+  /* B) gọi thẳng từ trình duyệt */
+  return aiDirect(t,who);
+}
+function aiDirect(t,who){
+  if(!CFG.aiGroq&&!CFG.aiGem)return Promise.resolve(null);
+  const think=aiNeedsThinking(t),jobs=[];
+  if(think&&CFG.aiGem)jobs.push(['gemini',netGemini(t,who)]);
+  if(CFG.aiGroq)jobs.push(['groq',netGroq(t,who)]);
+  if(!think&&CFG.aiGem)jobs.push(['gemini',netGemini(t,who)]);
+  const t0=Date.now();
+  return aiRace(jobs).then(r=>{
+    if(!r)return null;
+    AI_NET.ok=true;AI_NET.at=Date.now();AI_NET.fail=0;AI_NET.lastSrc=r.src;
+    return {text:r.text,src:r.src,ms:Date.now()-t0};
+  }).catch(()=>{AI_NET.ok=false;AI_NET.fail++;return null});
 }
 /* Hàng đợi: mỗi comment xếp hàng, server trả lời xong mới tới câu sau →
    tránh dồn 50 request cùng lúc làm nghẽn. Tối đa 3 câu chờ. */
@@ -4391,22 +4570,31 @@ function openSet(){
     $('aitest')._w=1;
     $('aitest').onclick=async()=>{
       const st=$('aistat');st.textContent='đang thử…';st.style.color='#ffd166';
+      const m=aiMode();
+      if(m==='offline'){
+        st.textContent='⚠ Chưa có key — AI sẽ trả lời câu có sẵn';
+        st.style.color='#ffb86b';return;
+      }
       try{
-        const r=await fetch(aiEndpoint()+'/ai',{method:'POST',
-          headers:{'content-type':'application/json',
-            ...(CFG.aiGroq?{'x-groq-key':CFG.aiGroq}:{}),
-            ...(CFG.aiGem?{'x-gemini-key':CFG.aiGem}:{})},
-          body:JSON.stringify({comment:'chào bạn, tháp đang cao bao nhiêu tầng rồi',
-            who:'Tester',persona:CFG.aiPersona||'vui',game:aiGameCtx()})});
-        const j=await r.json();
-        if(j.ok){st.textContent='✔ '+({groq:'Groq',gemini:'Gemini',offline:'offline (chưa có key)',fuse:'2 model'}[j.src]||j.src)+' · '+j.ms+'ms';st.style.color='#5ef38c'}
-        else{st.textContent='✖ '+(j.error||'lỗi');st.style.color='#ff6b6b'}
-      }catch(e){st.textContent='✖ không gọi được server';st.style.color='#ff6b6b'}
+        const t0=Date.now();
+        const r=await aiReplyNet('chào bạn, tháp đang cao bao nhiêu tầng rồi','Tester');
+        if(r&&r.text){
+          const nm=({groq:'Groq ⚡',gemini:'Gemini 🧠',offline:'offline',server:'server'}[r.src]||r.src);
+          st.textContent='✔ '+nm+' · '+(r.ms||(Date.now()-t0))+'ms · "'+r.text.slice(0,44)+'…"';
+          st.style.color='#5ef38c';
+        }else{
+          st.textContent='✖ '+(m==='direct'?'key sai hoặc hết hạn':'không gọi được server')+' ('+aiWhyFail()+')';
+          st.style.color='#ff6b6b';
+        }
+      }catch(e){
+        st.textContent='✖ '+aiWhyFail();st.style.color='#ff6b6b';
+      }
     };
   }$('npcai').checked=CFG.aiReply!==false;
   if($('aipersona'))$('aipersona').value=CFG.aiPersona||'vui';
   if($('aigroq'))$('aigroq').value=CFG.aiGroq||'';
   if($('aigem'))$('aigem').value=CFG.aiGem||'';
+  if($('aiurl'))$('aiurl').value=CFG.aiUrl||'';
   $('rl').innerHTML='';CFG.rules.forEach(r=>addRule(r));
   $('leg').checked=!!CFG.legend;
   $('mus').checked=!!CFG.music;$('vol').value=CFG.vol;$('sfx').checked=!!CFG.sfx;$('voi').checked=!!CFG.voice;
@@ -4471,6 +4659,7 @@ function saveCfg(go,stay){
   if($('aipersona'))CFG.aiPersona=$('aipersona').value||'vui';
   if($('aigroq'))CFG.aiGroq=$('aigroq').value.trim();
   if($('aigem'))CFG.aiGem=$('aigem').value.trim();
+  if($('aiurl'))CFG.aiUrl=$('aiurl').value.trim();
   CFG.legend=$('leg').checked;
   CFG.music=$('mus').checked;CFG.vol=+$('vol').value;CFG.sfx=$('sfx').checked;CFG.voice=$('voi').checked;
   CFG.vg=$('vg').value.trim();CFG.vf=$('vf').value.trim();CFG.vs=$('vs').value.trim();CFG.vj=$('vj').value.trim();CFG.vno=$('vno').value.trim();
@@ -4491,7 +4680,7 @@ function resetVoice(){
   CFG.asay=Object.assign({},DEF_ASAY);CFG.pron=Object.assign({},DEF_PRON);
   saveLS();openSet();
 }
-const BK_KEYS=['ws','uid','key','token','rate','hold','goalw','likeBlocks','legend','likeOn','npcAI','aiReply','aiPersona','aiGroq','aiGem','gimg','music','vol','sfx','voice','vg','vf','vs','vj','vno','veng','ttsurl','mvoice','vvoice','vrate','vpitch','joinv','raceDist','raceBase','raceTapCmt','raceTapLike','raceDbl','raceCd','raceMax','raceTapKick','raceTapCap','raceStartMax','raceStartPer','raceFlashDur','raceFlashMul','raceDragDur','raceDragMax','raceDragMul','raceDragEnd','raceBoost','raceSlow','raceIce','raceLikeTap','clrTop','tkspeed','readc','lreward','lucky','luckySec','bigGift','replies','tips','tipSec','lms','asay','pron','rules'];
+const BK_KEYS=['ws','uid','key','token','rate','hold','goalw','likeBlocks','legend','likeOn','npcAI','aiReply','aiPersona','aiGroq','aiGem','aiUrl','gimg','music','vol','sfx','voice','vg','vf','vs','vj','vno','veng','ttsurl','mvoice','vvoice','vrate','vpitch','joinv','raceDist','raceBase','raceTapCmt','raceTapLike','raceDbl','raceCd','raceMax','raceTapKick','raceTapCap','raceStartMax','raceStartPer','raceFlashDur','raceFlashMul','raceDragDur','raceDragMax','raceDragMul','raceDragEnd','raceBoost','raceSlow','raceIce','raceLikeTap','clrTop','tkspeed','readc','lreward','lucky','luckySec','bigGift','replies','tips','tipSec','lms','asay','pron','rules'];
 const bkmsg=t=>{$('bkmsg').textContent=t};
 function buildBackup(){
   saveCfg(false,true);
