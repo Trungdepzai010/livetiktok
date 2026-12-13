@@ -1874,7 +1874,42 @@ function aiMode(){
   return 'server';    // chưa dò → thử server trước, hỏng thì tự rơi về direct
 }
 const GROQ_API='https://api.groq.com/openai/v1/chat/completions';
-const GEM_API='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+const GEM_API='https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent';
+/* ---- TỰ DÒ MODEL ----
+   Các hãng khai tử model liên tục (Groq bỏ llama-3.1-8b-instant 16/08/2026,
+   Gemini bỏ gemini-2.0-flash 01/06/2026...). Nếu gặp lỗi "model không tồn tại",
+   ta tự dò danh sách model còn sống và chọn cái phù hợp → game không chết. */
+const AI_MODEL={groq:'',gemini:''};
+const GROQ_PREF=['openai/gpt-oss-20b','openai/gpt-oss-120b','qwen/qwen3.8-27b','qwen/qwen3.6-27b','llama-3.3-70b-versatile','llama-3.1-8b-instant'];
+const GEM_PREF=['gemini-3.5-flash-lite','gemini-3.5-flash','gemini-3.1-flash-lite','gemini-3.6-flash','gemini-2.5-flash-lite'];
+function aiPickModel(list,pref,avoidRe){
+  const names=list.map(x=>String((x&&(x.id||x.name||x.model))||x).replace(/^models\//,''));
+  for(const p of pref)if(names.includes(p))return p;
+  return names.find(n=>!avoidRe.test(n))||'';
+}
+function aiDiscover(side){
+  if(AI_MODEL[side])return Promise.resolve(AI_MODEL[side]);
+  if(side==='groq'){
+    if(!CFG.aiGroq)return Promise.resolve('');
+    return fetch('https://api.groq.com/openai/v1/models',{headers:{authorization:'Bearer '+CFG.aiGroq}})
+      .then(r=>r.ok?r.json():Promise.reject(new Error('HTTP '+r.status)))
+      .then(j=>{
+        const m=aiPickModel(j&&j.data||[],GROQ_PREF,/whisper|tts|guard|embed/i);
+        if(m)AI_MODEL.groq=m;
+        return m;
+      }).catch(()=>'');
+  }
+  if(!CFG.aiGem)return Promise.resolve('');
+  return fetch('https://generativelanguage.googleapis.com/v1beta/models?key='+encodeURIComponent(CFG.aiGem))
+    .then(r=>r.ok?r.json():Promise.reject(new Error('HTTP '+r.status)))
+    .then(j=>{
+      const list=(j&&j.models||[]).filter(x=>String((x&&x.name)||'').indexOf('generateContent')>=0)
+        .concat((j&&j.models||[]).filter(x=>!(x&&x.supportedGenerationMethods)||(x.supportedGenerationMethods||[]).includes('generateContent')));
+      const m=aiPickModel(list,GEM_PREF,/embedding|aqa|imagen|veo|tts|image|live|audio/i);
+      if(m)AI_MODEL.gemini=m;
+      return m;
+    }).catch(()=>'');
+}
 
 /* --- dựng prompt giống hệt phía server (để offline/direct cho câu trả lời đồng nhất) --- */
 const AI_PERSONA={
@@ -1934,31 +1969,74 @@ function aiGood(s){
 }
 /* --- gọi thẳng API từ trình duyệt --- */
 function netGroq(t,who){
-  const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},8000);
-  return fetch(GROQ_API,{method:'POST',
-    headers:{'content-type':'application/json',authorization:'Bearer '+CFG.aiGroq},
-    body:JSON.stringify({model:'llama-3.1-8b-instant',temperature:.9,max_tokens:120,top_p:.95,
-      messages:[{role:'system',content:aiSys()},{role:'user',content:aiUser(t,who)}]}),
-    signal:ac.signal
-  }).then(r=>{clearTimeout(tm);
-    if(!r.ok)return r.text().then(t=>{AI_LAST_ERR.groq='HTTP '+r.status+' — '+String(t).slice(0,140);throw new Error(AI_LAST_ERR.groq)});
-    AI_LAST_ERR.groq='';return r.json()})
-    .then(j=>aiClean(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content));
+  const once=(model)=>{
+    const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},8000);
+    return fetch(GROQ_API,{method:'POST',
+      headers:{'content-type':'application/json',authorization:'Bearer '+CFG.aiGroq},
+      body:JSON.stringify({model,temperature:.9,max_tokens:200,top_p:.95,
+        messages:[{role:'system',content:aiSys()},{role:'user',content:aiUser(t,who)}]}),
+      signal:ac.signal
+    }).then(r=>{clearTimeout(tm);
+      if(!r.ok)return r.text().then(b=>{const e=new Error('HTTP '+r.status+' — '+String(b).slice(0,140));e.status=r.status;e.body=String(b);throw e});
+      return r.json()});
+  };
+  return once(AI_MODEL.groq||'openai/gpt-oss-20b').then(j=>{
+    AI_LAST_ERR.groq='';
+    return aiClean(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content);
+  }).catch(e=>{
+    /* model bị khai tử (404) → tự dò model còn sống rồi thử lại 1 lần */
+    if(e.status===404&&!AI_MODEL.groq){
+      return aiDiscover('groq').then(m=>{
+        if(!m){AI_LAST_ERR.groq=String(e.message||e);throw e}
+        AI_LAST_ERR.groq='';
+        return once(m).then(j=>aiClean(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content));
+      });
+    }
+    if(e.status===404){
+      /* đã đổi model mà vẫn 404 → thử dò lại từ đầu, 1 lần nữa */
+      const bad=AI_MODEL.groq;AI_MODEL.groq='';
+      return aiDiscover('groq').then(m=>{
+        if(!m||m===bad){AI_LAST_ERR.groq=String(e.message||e);throw e}
+        return once(m).then(j=>aiClean(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content));
+      });
+    }
+    const m=String(e&&e.message||e);
+    if(/Failed to fetch|NetworkError|Load failed/i.test(m))AI_LAST_ERR.groq='bị chặn mạng (CORS/offline/adblock) — thử tắt trình chặn quảng cáo';
+    else AI_LAST_ERR.groq=m;
+    throw e;
+  });
 }
 function netGemini(t,who){
-  const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},9000);
-  return fetch(GEM_API+'?key='+encodeURIComponent(CFG.aiGem),{method:'POST',
-    headers:{'content-type':'application/json'},
-    body:JSON.stringify({systemInstruction:{parts:[{text:aiSys()}]},
-      contents:[{role:'user',parts:[{text:aiUser(t,who)}]}],
-      generationConfig:{temperature:.95,maxOutputTokens:200,topP:.95}}),
-    signal:ac.signal
-  }).then(r=>{clearTimeout(tm);
-    if(!r.ok)return r.text().then(t=>{AI_LAST_ERR.gemini='HTTP '+r.status+' — '+String(t).slice(0,140);throw new Error(AI_LAST_ERR.gemini)});
-    AI_LAST_ERR.gemini='';return r.json()})
-    .then(j=>{
-      const p=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
-      return aiClean(p.map(x=>x.text||'').join(''));
+  const once=(model)=>{
+    const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},9000);
+    return fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent?key='+encodeURIComponent(CFG.aiGem),
+      {method:'POST',headers:{'content-type':'application/json'},
+       body:JSON.stringify({systemInstruction:{parts:[{text:aiSys()}]},
+         contents:[{role:'user',parts:[{text:aiUser(t,who)}]}],
+         generationConfig:{temperature:.95,maxOutputTokens:300,topP:.95}}),
+       signal:ac.signal}
+    ).then(r=>{clearTimeout(tm);
+      if(!r.ok)return r.text().then(b=>{const e=new Error('HTTP '+r.status+' — '+String(b).slice(0,140));e.status=r.status;throw e});
+      return r.json()});
+  };
+  const txt=j=>{
+    const p=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
+    return aiClean(p.map(x=>x.text||'').join(''));
+  };
+  return once(AI_MODEL.gemini||'gemini-3.5-flash').then(j=>{AI_LAST_ERR.gemini='';return txt(j)})
+    .catch(e=>{
+      if(e.status===404){
+        const bad=AI_MODEL.gemini;AI_MODEL.gemini='';
+        return aiDiscover('gemini').then(m=>{
+          if(!m||m===bad){AI_LAST_ERR.gemini=String(e.message||e);throw e}
+          AI_LAST_ERR.gemini='';
+          return once(m).then(txt);
+        });
+      }
+      const m=String(e&&e.message||e);
+      if(/Failed to fetch|NetworkError|Load failed/i.test(m))AI_LAST_ERR.gemini='bị chặn mạng (CORS/offline/adblock) — thử tắt trình chặn quảng cáo';
+      else AI_LAST_ERR.gemini=m;
+      throw e;
     });
 }
 /* chạy 2 model song song, model ưu tiên có 700ms, sau đó lấy cái nhanh */
