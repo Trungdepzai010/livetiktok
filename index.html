@@ -1865,6 +1865,8 @@ function aiProbe(){
     })
     .catch(()=>{clearTimeout(tm);AI_PROBE.state='no';AI_PROBE.at=Date.now();return false});
 }
+const AI_LAST_ERR={groq:'',gemini:''};   // lỗi cuối của từng hãng (để bảng chẩn đoán in ra)
+let AI_SRV_ERR='';                        // lỗi cuối của server
 function aiMode(){
   if(!aiEndpoint())return (CFG.aiGroq||CFG.aiGem)?'direct':'offline';
   if(AI_PROBE.state==='yes')return 'server';
@@ -1988,9 +1990,19 @@ function aiRace(jobs){
   });
 }
 function aiReplyNet(t,who){
-  /* A) qua server (chỉ khi đã xác nhận có /ai, hoặc chưa dò) */
-  if(aiEndpoint()&&AI_PROBE.state!=='no'){
+  /* Thứ tự ưu tiên:
+       1. Có key trong máy  → gọi THẲNG API. Nhanh nhất, không phụ thuộc server,
+          không bị chặn vùng, và chắc chắn dùng đúng key bạn vừa dán.
+       2. Không có key      → nhờ server (nếu có /ai).
+     Trước đây làm ngược lại nên khi server Railway không cấu hình key thì nó
+     trả về câu offline dù máy bạn có key → tưởng là hỏng. */
+  const hasLocal=!!(CFG.aiGroq||CFG.aiGem);
+  const useServer=aiEndpoint()&&AI_PROBE.state!=='no';
+
+  const tryServer=()=>{
+    if(!useServer&&AI_PROBE.state==='no')return Promise.resolve(null);
     const base=aiEndpoint();
+    if(!base)return Promise.resolve(null);
     const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},9000);
     return fetch(base+'/ai',{method:'POST',
       headers:{'content-type':'application/json',
@@ -2002,30 +2014,35 @@ function aiReplyNet(t,who){
     }).then(r=>{
       clearTimeout(tm);
       const ct=r.headers&&r.headers.get?r.headers.get('content-type')||'':'';
-      /* 404/405 hoặc trả HTML = chỗ này không có /ai (host tĩnh) → nhớ lại, đi thẳng */
-      if(!r.ok||!/json/i.test(ct)){
-        AI_PROBE.state='no';AI_PROBE.at=Date.now();
-        throw new Error('không có /ai (HTTP '+r.status+')');
-      }
+      if(!r.ok||!/json/i.test(ct)){AI_PROBE.state='no';AI_PROBE.at=Date.now();throw new Error('không có /ai')}
       return r.json();
-    })
-      .then(j=>{
-        if(!j||!j.ok||!j.text)throw new Error('trả lời rỗng');
-        AI_PROBE.state='yes';AI_PROBE.at=Date.now();
-        AI_NET.ok=true;AI_NET.at=Date.now();AI_NET.fail=0;AI_NET.lastSrc=j.src||'server';
-        return {text:j.text,src:j.src||'server',ms:j.ms||0};
-      })
-      .catch(()=>{AI_NET.ok=false;AI_NET.fail++;
-        /* server tắc/là trang tĩnh → nhớ lại để lần sau gọi thẳng luôn */
-        if(AI_PROBE.state==='?'){AI_PROBE.state='no';AI_PROBE.at=Date.now()}
-        if(CFG.aiGroq||CFG.aiGem)return aiDirect(t,who);
+    }).then(j=>{
+      if(!j||!j.ok||!j.text)throw new Error('trả lời rỗng');
+      AI_PROBE.state='yes';AI_PROBE.at=Date.now();
+      /* server trả 'offline' = server không có key → coi như không dùng được,
+         để client tự gọi thẳng bằng key của mình */
+      if(j.src==='offline'){
+        AI_SRV_ERR=('server trả lời bằng câu có sẵn'+(j.error?': '+j.error:' (server chưa cấu hình key)'));
         return null;
-      });
+      }
+      AI_SRV_ERR='';
+      AI_NET.ok=true;AI_NET.at=Date.now();AI_NET.fail=0;AI_NET.lastSrc=j.src||'server';
+      return {text:j.text,src:j.src||'server',ms:j.ms||0};
+    }).catch(e=>{
+      AI_SRV_ERR=String(e&&e.message||e);
+      if(!hasLocal)return null;
+      return null;
+    });
+  };
+
+  if(hasLocal){
+    return aiDirect(t,who).then(r=>{
+      if(r)return r;
+      return tryServer();                 // gọi thẳng hỏng → thử server như cứu cánh
+    });
   }
-  /* B) gọi thẳng từ trình duyệt */
-  return aiDirect(t,who);
+  return tryServer();
 }
-const AI_LAST_ERR={groq:'',gemini:''};
 function aiDirect(t,who){
   if(!CFG.aiGroq&&!CFG.aiGem)return Promise.resolve(null);
   const think=aiNeedsThinking(t),jobs=[];
@@ -4610,20 +4627,24 @@ function openSet(){
       // 2) chế độ
       const mode=aiMode();
       const ep=aiEndpoint();
-      add(true,'Chế độ: <b>'+({server:'A — qua server',direct:'B — gọi thẳng API',offline:'C — offline (không có key)'}[mode])+'</b>'+(ep?' · server: '+ep:' · không có server'));
+      const hasKey=!!(gk||mk);
+      add(true,'Thứ tự: <b>'+(hasKey?'gọi thẳng API bằng key trong máy':'nhờ server (chưa có key trong máy)')+'</b>'
+        +(hasKey&&ep?' · server dự phòng: '+ep:'')+(hasKey&&!ep?' · không có server':''));
+      add(null,'Chế độ hiện tại: <b>'+({server:'A — qua server',direct:'B — gọi thẳng API',offline:'C — offline'}[mode])+'</b>');
 
       // 3) thử gọi thật
       st.innerHTML=L.join('<br>')+'<div style="color:#ffd166;margin-top:4px">đang gọi thử…</div>';
-      AI_LAST_ERR.groq=AI_LAST_ERR.gemini='';
+      AI_LAST_ERR.groq=AI_LAST_ERR.gemini='';AI_SRV_ERR='';
       const t0=Date.now();
       let r=null;
       try{r=await aiReplyNet('chào bạn, tháp cao bao nhiêu tầng rồi','Tester')}catch(e){}
       const ms=Date.now()-t0;
 
       if(r&&r.text){
-        const nm=({groq:'Groq ⚡',gemini:'Gemini 🧠',server:'server'}[r.src]||r.src);
+        const nm=({groq:'Groq ⚡ (gọi thẳng từ máy bạn)',gemini:'Gemini 🧠 (gọi thẳng từ máy bạn)',server:'server'}[r.src]||r.src);
         add(true,'<b>THÀNH CÔNG</b> qua '+nm+' · '+(r.ms||ms)+'ms');
         add(null,'Trả lời mẫu: "'+r.text+'"');
+        if(!/groq|gemini/.test(r.src))add(null,'Lưu ý: câu này do server tạo — nếu server chưa có key thì nó dùng câu sẵn');
         st.innerHTML=L.join('<br>');
         st.style.color='#5ef38c';
         return;
@@ -4632,6 +4653,7 @@ function openSet(){
       add(false,'<b>KHÔNG GỌI ĐƯỢC</b> ('+ms+'ms)');
       if(gk&&AI_LAST_ERR.groq)add(false,'Groq: '+AI_LAST_ERR.groq);
       if(mk&&AI_LAST_ERR.gemini)add(false,'Gemini: '+AI_LAST_ERR.gemini);
+      if(AI_SRV_ERR)add(false,'Server: '+AI_SRV_ERR);
       if(!AI_LAST_ERR.groq&&!AI_LAST_ERR.gemini){
         add(null,ep?('Server '+ep+' không có /ai — '+(aiMode()==='direct'?'sẽ gọi thẳng API từ giờ':'cần thêm key để gọi thẳng API'))
               :'Không xác định được lỗi — thử bấm F12 → tab Console xem dòng đỏ');
