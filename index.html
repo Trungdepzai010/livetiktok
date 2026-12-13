@@ -1816,22 +1816,36 @@ function aiWhyFail(){
 setTimeout(()=>{try{aiProbe()}catch(e){}},1200);
 function aiGameCtx(){
   const g={};
+  /* Trạng thái game thật: game đua bật/tắt bằng RACE.on (không có biến 'mode').
+     Trước đây code đọc biến 'mode' không tồn tại → ReferenceError bị catch nuốt
+     → ngữ cảnh rỗng → model không có số liệu nên BỊA ("sắp chạm mây" khi tầng 0). */
   try{
-    if(mode==='blocks'){
-      g.mode='blocks';g.floor=Math.min(ROWS,lowRow);g.rows=ROWS;
-      g.blocks=filled;g.totalBlocks=ROWS*COLS;
-      g.win=Math.round(WIN);g.goal=GOAL;
-      const top=[...tops.values()].sort((a,b)=>b.win-a.win)[0];
-      if(top){g.topName=top.name;g.topWin=top.win}
-    }else if(mode==='race'){
-      g.mode='race';g.racers=(racers||[]).length;
-      const lead=(racers||[]).slice().sort((a,b)=>b.prog-a.prog)[0];
+    const racing=(typeof RACE!=='undefined')&&RACE.on;
+    if(racing){
+      g.mode='race';
+      g.racers=((typeof racers!=='undefined'&&racers)?racers:[]).length;
+      const lead=((typeof racers!=='undefined'&&racers)?racers:[]).slice().sort((a,b)=>(b.prog||0)-(a.prog||0))[0];
       if(lead){g.topName=lead.name;g.topWin=lead.win||0}
-      if(P&&P.win!=null){g.win=P.win;g.goal=GOAL}
+      if(typeof P!=='undefined'&&P&&P.win!=null){g.win=P.win;g.goal=(CFG&&CFG.goalw)||15}
+      if(typeof RACE!=='undefined'&&RACE.dist)g.dist=Math.round(RACE.dist);
+    }else{
+      g.mode='blocks';
+      g.floor=Math.min(ROWS,(typeof lowRow!=='undefined'?lowRow:0));
+      g.rows=ROWS;
+      g.blocks=(typeof filled!=='undefined')?filled:0;
+      g.totalBlocks=ROWS*COLS;
+      g.win=Math.round((typeof wins!=='undefined'?wins:0));
+      g.goal=(CFG&&CFG.goalw)||15;
+      if(typeof tops!=='undefined'&&tops&&tops.values){
+        const top=[...tops.values()].sort((a,b)=>(b.win||0)-(a.win||0))[0];
+        if(top){g.topName=top.name;g.topWin=top.win}
+      }
     }
-    g.watchers=viewers||undefined;
-    if(CFG.uid)g.liveId=CFG.uid;
-  }catch(e){}
+    if(typeof viewers!=='undefined'&&viewers)g.watchers=viewers;
+    if(CFG&&CFG.uid)g.liveId=CFG.uid;
+  }catch(e){
+    if(window.console&&console.warn)console.warn('[aiGameCtx] lỗi lấy ngữ cảnh:',e&&e.message);
+  }
   return g;
 }
 /* ============================================================================
@@ -1940,6 +1954,7 @@ function aiSys(){
     '- NGẮN: tối đa 25 từ, thường 1 câu. Đây là comment live, không phải bài văn.',
     '- Gọi tên người xem (nếu có) cho thân mật, nhưng không lặp tên 2 lần.',
     '- Không dùng markdown, không bọc ngoặc kép, không ghi "AI:" hay "Trả lời:".',
+    '- TUYỆT ĐỐI KHÔNG BỊA số liệu. Nếu không có thông tin về tầng/khối/win trong phần "Bối cảnh thật" thì KHÔNG được nói con số, KHÔNG được nói "sắp chạm mây", "gần xong", "sắp thắng" — chỉ trả lời chung chung hoặc hỏi lại.',
     '- Không bịa thông tin về giải thưởng hay tiền nếu không được cho biết.',
     '- Nếu bị chửi: đáp lại bình tĩnh, dí dỏm, không đáp trả tục.',
     aiFacts()?'- Bối cảnh thật lúc này: '+aiFacts():''
