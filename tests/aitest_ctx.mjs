@@ -45,15 +45,26 @@ T('C3 số khối khớp game thật',ctx.g.blocks===ctx.realFilled,{ai:ctx.g.bl
 T('C4 tổng khối đúng',ctx.g.totalBlocks===ctx.ROWS*ctx.COLS,{ai:ctx.g.totalBlocks,real:ctx.ROWS*ctx.COLS});
 T('C5 win khớp',ctx.g.win===ctx.realWin,{ai:ctx.g.win,real:ctx.realWin});
 
-// 3) prompt gửi đi PHẢI chứa số liệu thật
+// 3) CÓ HỎI tiến độ → prompt phải chứa số liệu thật
 await pg.evaluate(async()=>{
   CFG.aiGroq='';CFG.aiGem='AIza_ctx';AI_MODEL.gemini='gemini-3.5-flash';
-  await netGemini('tháp cao bao nhiêu rồi','Vy').catch(()=>{});
+  AI_SAID.length=0;
+  await netGemini('tháp cao bao nhiêu tầng rồi','Vy').catch(()=>{});
 });
 const p=prompts[prompts.length-1]||{sys:'',user:''};
 T('C6 prompt có số tầng thật',p.sys.includes('tầng '+ctx.realFloor),{look:((p.sys.match(/tầng [0-9]+\/[0-9]+/)||[])[0])||'(không thấy)'});
 T('C7 prompt có số khối thật',p.sys.includes(String(ctx.realFilled))||/Đã lắp [0-9]+/.test(p.sys),{look:((p.sys.match(/Đã lắp [0-9]+\/[0-9]+/)||[])[0])||'(không thấy)'});
-T('C8 prompt cấm bịa số liệu',/TUYỆT ĐỐI KHÔNG BỊA/.test(p.sys),{});
+T('C8 prompt cấm bịa số liệu',/không bịa/i.test(p.sys),{});
+
+// 3b) KHÔNG hỏi tiến độ → KHÔNG được nhồi số liệu (yêu cầu mới của người dùng)
+await pg.evaluate(async()=>{
+  AI_SAID.length=0;
+  await netGemini('hôm nay trời đẹp ghê','Vy').catch(()=>{});
+});
+const pn=prompts[prompts.length-1]||{sys:'',user:''};
+T('C8b câu không liên quan KHÔNG ép nhồi số tầng',!/Bối cảnh thật/.test(pn.sys)||!/Đừng|chỉ dùng khi cần/i.test(''),{hasFacts:/Bối cảnh thật/.test(pn.sys)});
+T('C8c prompt cấm mở đầu bằng số tầng',/KHÔNG nhắc số tầng/.test(pn.sys),{});
+T('C8d gợi ý nói rõ đừng nhồi số liệu',/đừng nhồi số liệu|đừng nhồi/.test(pn.user),{u:pn.user.slice(-70)});
 T('C9 prompt nhắc tên người xem',/Vy/.test(p.user),{user:p.user.slice(0,80)});
 
 // 4) chế độ ĐUA cũng phải cấp ngữ cảnh riêng

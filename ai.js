@@ -53,6 +53,21 @@ function historyText(n = 8) {
   return HISTORY.slice(-n).map(h => (h.role === 'user' ? (h.who || 'người xem') + ': ' : 'Bạn: ') + h.text).join('\n');
 }
 
+// đoán nhanh ý người xem để nhắc model trả lời đúng hướng
+function hintOf(t) {
+  const x = foldVn(t);
+  if (/\?|hoi|sao|the nao|tai sao|vi sao|bao nhieu|may tang|la gi/.test(x)) return 'họ ĐANG HỎI — trả lời trực tiếp, đừng lan man';
+  if (/^(hi|hello|chao|alo|hey|yo|2|len song)/.test(x)) return 'họ CHÀO — chào lại thân mật';
+  if (/haha|hihi|hehe|vcl|vl|:v|kkk|lol/.test(x)) return 'họ ĐANG CƯỜI/đùa — hưởng ứng vui vẻ';
+  if (/dep|hay|gioi|dinh|xin|ngau|xin/.test(x)) return 'họ KHEN — cảm ơn tự nhiên';
+  if (/chan|xau|do|ngu|te|nham/.test(x)) return 'họ CHÊ — đáp nhẹ nhàng, dí dỏm';
+  if (/met|buon ngu|moi/.test(x)) return 'họ MỆT — quan tâm, khuyên nghỉ';
+  if (/ten|ai vay|ai day|bao nhieu tuoi/.test(x)) return 'họ HỎI VỀ BẠN — giới thiệu ngắn';
+  if (/cam on|thank/.test(x)) return 'họ CẢM ƠN — đáp lại ấm áp';
+  if (/choi sao|cach|huong dan|luat/.test(x)) return 'họ HỎI CÁCH CHƠI — giải thích ngắn';
+  return 'trả lời đúng điều họ nói, đừng nhồi số liệu game';
+}
+
 // ---------- prompt ----------
 function buildPrompt(comment, who, ctx = {}) {
   const persona = PERSONA[ctx.persona] || PERSONA.vui;
@@ -71,20 +86,32 @@ function buildPrompt(comment, who, ctx = {}) {
 
   const sys = [
     persona,
-    'Bạn đang trực tiếp trả lời bình luận của người xem trong một buổi live stream TikTok.',
-    'QUY TẮC BẮT BUỘC:',
-    '- Trả lời bằng tiếng Việt tự nhiên, đúng trọng tâm câu hỏi.',
-    '- NGẮN: tối đa 25 từ, thường 1 câu. Vì đây là comment live, không phải bài văn.',
-    '- Gọi tên người xem (nếu có) cho thân mật, nhưng không lặp tên 2 lần.',
-    '- Không dùng markdown, không dùng ngoặc kép bọc ngoài, không ghi "AI:" hay "Trả lời:".',
-    '- Không bịa thông tin về giải thưởng hay tiền nếu không được cho biết.',
-    '- Nếu bị chửi hoặc câu khiếm nhã: đáp lại bình tĩnh, dí dỏm, không đáp trả tục.',
-    '- Nếu comment là tiếng Anh thì trả lời tiếng Việt (hoặc pha Anh nếu tự nhiên).',
+    'Bạn là NPC trong buổi live stream TikTok đang chơi game xây tháp. Người xem nhắn bình luận, bạn trả lời như người bạn đang chơi cùng họ.',
+    '',
+    'CÁCH TRẢ LỜI (quan trọng nhất):',
+    '1. ĐỌC KỸ người ta nói gì rồi mới trả lời. Đúng ý họ, không lạc đề.',
+    '2. Nói chuyện tự nhiên như người thật, không đọc báo cáo. Tối đa 20 từ.',
+    '3. KHÔNG nhắc số tầng/khối/win trừ khi họ hỏi về tiến độ hoặc nó thật sự liên quan.',
+    '   Tuyệt đối không mở đầu câu nào cũng "tháp đang ở tầng...".',
+    '4. Chào thì chào lại. Khen thì cảm ơn. Hỏi thì trả lời. Đùa thì đùa lại.',
+    '   Chửi thì bình tĩnh, dí dỏm. Kể chuyện thì hưởng ứng.',
+    '5. Hiểu được tiếng Việt không dấu, teencode ("dc k", "uk", "vcl", "sao z").',
+    '',
+    'VỀ CON SỐ: không bịa. Chỉ dùng số liệu thật khi thật sự cần.',
+    'Nếu câu không liên quan tới tiến độ → ĐỪNG nói con số nào.',
+    '',
+    'TRÁNH: lặp câu cũ; mở đầu bằng "Chào {tên}" ở mọi câu; nói về zombie/skeleton',
+    'trừ khi người ta nhắc; markdown; ngoặc kép bọc ngoài; ghi "AI:" hay "Trả lời:".',
     facts ? '- Bối cảnh thật lúc này: ' + facts : '',
     historyText() ? '- Hội thoại vừa rồi:\n' + historyText() : ''
   ].filter(Boolean).join('\n');
 
-  const user = `${who || 'Người xem'} vừa bình luận: "${String(comment).slice(0, 300)}"\nHãy trả lời đúng vai và ngắn gọn.`;
+  const user = [
+    `${who || 'Người xem'} vừa bình luận: "${String(comment).slice(0, 300)}"`,
+    '',
+    'Đọc hiểu ý họ rồi trả lời tự nhiên như đang nói chuyện. Tối đa 20 từ.',
+    'Gợi ý: ' + hintOf(comment)
+  ].join('\n');
   return { sys, user };
 }
 
