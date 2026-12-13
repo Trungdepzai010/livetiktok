@@ -1868,10 +1868,10 @@ function aiProbe(){
 const AI_LAST_ERR={groq:'',gemini:''};   // lỗi cuối của từng hãng (để bảng chẩn đoán in ra)
 let AI_SRV_ERR='';                        // lỗi cuối của server
 function aiMode(){
-  if(!aiEndpoint())return (CFG.aiGroq||CFG.aiGem)?'direct':'offline';
-  if(AI_PROBE.state==='yes')return 'server';
-  if(AI_PROBE.state==='no')return (CFG.aiGroq||CFG.aiGem)?'direct':'offline';
-  return 'server';    // chưa dò → thử server trước, hỏng thì tự rơi về direct
+  const hasKey=!!(CFG.aiGroq||CFG.aiGem);
+  if(hasKey)return 'direct';          // có key trong máy → luôn gọi thẳng trước
+  if(!aiEndpoint())return 'offline';
+  return 'server';                     // không có key → mới nhờ server
 }
 const GROQ_API='https://api.groq.com/openai/v1/chat/completions';
 const GEM_API='https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent';
@@ -1973,7 +1973,9 @@ function netGroq(t,who){
     const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},8000);
     return fetch(GROQ_API,{method:'POST',
       headers:{'content-type':'application/json',authorization:'Bearer '+CFG.aiGroq},
-      body:JSON.stringify({model,temperature:.9,max_tokens:200,top_p:.95,
+      body:JSON.stringify({model,temperature:.9,max_completion_tokens:500,top_p:.95,
+        reasoning_effort:'low',            // gpt-oss là reasoning model: hạ suy luận cho nhanh
+        include_reasoning:false,
         messages:[{role:'system',content:aiSys()},{role:'user',content:aiUser(t,who)}]}),
       signal:ac.signal
     }).then(r=>{clearTimeout(tm);
@@ -1981,8 +1983,12 @@ function netGroq(t,who){
       return r.json()});
   };
   return once(AI_MODEL.groq||'openai/gpt-oss-20b').then(j=>{
+    const ch=(j&&j.choices&&j.choices[0])||{};
+    const msg=ch.message||{};
+    const out=aiClean(msg.content||'');
+    if(!out){AI_LAST_ERR.groq='model trả về rỗng (finish: '+(ch.finish_reason||'?')+')';throw new Error(AI_LAST_ERR.groq)}
     AI_LAST_ERR.groq='';
-    return aiClean(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content);
+    return out;
   }).catch(e=>{
     /* model bị khai tử (404) → tự dò model còn sống rồi thử lại 1 lần */
     if(e.status===404&&!AI_MODEL.groq){
@@ -2013,15 +2019,27 @@ function netGemini(t,who){
       {method:'POST',headers:{'content-type':'application/json'},
        body:JSON.stringify({systemInstruction:{parts:[{text:aiSys()}]},
          contents:[{role:'user',parts:[{text:aiUser(t,who)}]}],
-         generationConfig:{temperature:.95,maxOutputTokens:300,topP:.95}}),
+         /* Gemini 3.x là thinking model: phần suy luận ăn hết token → câu bị cụt.
+            Tắt/hạ thinking + nâng trần token để luôn đủ chỗ cho câu trả lời. */
+         generationConfig:{temperature:.95,maxOutputTokens:800,topP:.95,
+           thinkingConfig:{thinkingBudget:0},
+           candidateCount:1}}),
        signal:ac.signal}
     ).then(r=>{clearTimeout(tm);
       if(!r.ok)return r.text().then(b=>{const e=new Error('HTTP '+r.status+' — '+String(b).slice(0,140));e.status=r.status;throw e});
       return r.json()});
   };
   const txt=j=>{
-    const p=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
-    return aiClean(p.map(x=>x.text||'').join(''));
+    const c0=(j&&j.candidates&&j.candidates[0])||{};
+    const p=(c0.content&&c0.content.parts)||[];
+    /* bỏ phần 'thought' (suy luận nội bộ) — chỉ lấy câu trả lời thật */
+    const out=aiClean(p.filter(x=>x&&x.thought!==true).map(x=>x.text||'').join(''));
+    if(!out){
+      const fr=c0.finishReason||'?';
+      AI_LAST_ERR.gemini='model trả về rỗng (finish: '+fr+')'+(fr==='MAX_TOKENS'?' — hết token cho phần suy luận':'');
+      throw new Error(AI_LAST_ERR.gemini);
+    }
+    return out;
   };
   return once(AI_MODEL.gemini||'gemini-3.5-flash').then(j=>{AI_LAST_ERR.gemini='';return txt(j)})
     .catch(e=>{
@@ -4708,7 +4726,7 @@ function openSet(){
       const hasKey=!!(gk||mk);
       add(true,'Thứ tự: <b>'+(hasKey?'gọi thẳng API bằng key trong máy':'nhờ server (chưa có key trong máy)')+'</b>'
         +(hasKey&&ep?' · server dự phòng: '+ep:'')+(hasKey&&!ep?' · không có server':''));
-      add(null,'Chế độ hiện tại: <b>'+({server:'A — qua server',direct:'B — gọi thẳng API',offline:'C — offline'}[mode])+'</b>');
+      add(null,'Chế độ: <b>'+({server:'qua server (máy không có key)',direct:'gọi thẳng API từ máy',offline:'offline — chưa có key'}[mode])+'</b>');
 
       // 3) thử gọi thật
       st.innerHTML=L.join('<br>')+'<div style="color:#ffd166;margin-top:4px">đang gọi thử…</div>';
