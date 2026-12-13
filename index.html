@@ -1551,9 +1551,9 @@ const ACTION={
  'tnt':{e:'💣',t:'TNT',fn:w=>{if(topRow()<0)return;spawnTNT();ftext('💣 TNT!','#ff7a2f');feed(`💣 ${w} thả TNT!`)}},
  'meteor':{e:'☄️',t:'Mưa TNT',fn:w=>{if(topRow()<0)return;for(let k=0;k<5;k++)later(k*.55,spawnTNT);ftext('☄️ MƯA TNT!','#ff7a2f');feed(`☄️ ${w} gọi mưa TNT!`)}},
  'creeper':{e:'💚',t:'Creeper',fn:w=>{if(topRow()<0)return;spawnCreeper();ftext('💚 CREEPER!','#7CFC00');feed(`💚 ${w} thả Creeper!`)}},
- 'zombie':{e:'🧟',t:'Zombie',fn:w=>{if(spawnMob('zombie')){ftext('🧟 ZOMBIE!','#6fcf55');feed(`🧟 ${w} thả Zombie!`)}else feed('🧟 đủ zombie rồi')}},
- 'skeleton':{e:'🦴',t:'Skeleton',fn:w=>{if(spawnMob('skeleton')){ftext('🦴 SKELETON!','#e6e6e6');feed(`🦴 ${w} thả Skeleton!`)}else feed('🦴 đủ skeleton rồi')}},
- 'dragon':{e:'🐉',t:'Ender Dragon',fn:w=>{if(spawnMob('dragon')){ftext('🐉 ENDER DRAGON!','#d36bff');feed(`🐉 ${w} triệu hồi Rồng!`);shake=Math.max(shake,.4)}else feed('🐉 rồng đang bay rồi')}},
+ 'zombie':{e:'🧟',t:'Zombie',fn:w=>{if(spawnMob('zombie')){ftext('🧟 ZOMBIE!','#6fcf55');feed(`🧟 ${w} thả Zombie!`)}else feed(`🧟 ${w}: đã có tối đa quái rồi`)}},
+ 'skeleton':{e:'🦴',t:'Skeleton',fn:w=>{if(spawnMob('skeleton')){ftext('🦴 SKELETON!','#e6e6e6');feed(`🦴 ${w} thả Skeleton!`)}else feed(`🦴 ${w}: đã có tối đa quái rồi`)}},
+ 'dragon':{e:'🐉',t:'Ender Dragon',fn:w=>{if(spawnMob('dragon')){ftext('🐉 ENDER DRAGON!','#d36bff');feed(`🐉 ${w} triệu hồi Rồng!`);shake=Math.max(shake,.4)}else feed(`🐉 ${w}: rồng đang bay, đợi chút nha`)}},
  'lava':{e:'🔥',t:'Lava',fn:w=>{
    const tr=topRow();if(tr<0)return;
    for(let k=0;k<4;k++){const r=tr-k;if(r<0)break;later(k*.2,()=>{for(let c=0;c<COLS;c++){const i=r*COLS+c,v=grid[i];if(v){for(let q=0;q<2;q++)spark(c+.5,r+.5,'#ff7a1f');chunks(c+.5,r+.5,v);kill(i)}}shake=Math.max(shake,.3)})}
@@ -1638,7 +1638,7 @@ function like(n,who,total){
   n=Math.max(1,n|0);
   if(RACE.on&&who&&!isUnk(who)&&CFG.raceTapLike!==false)for(let i=0;i<Math.min(RACE_CFG.likeTaps,n);i++)raceTapInput(who);
   const lb=Math.max(likesTotal,roomLikes);likesTotal+=n;total=+total||0;if(total>roomLikes)roomLikes=total;const la=Math.max(likesTotal,roomLikes);addLikeTop(who,n);
-  {const ms=CFG.lms||500;if(Math.floor(la/ms)>Math.floor(lb/ms)){const m=Math.floor(la/ms)*ms;ftext(`❤️ ${m} TIM!`,'#ff4d6d');confetti(30);banner('❤️',`${m} lượt tim!`);const rw=CFG.lreward&&!over;say(`Wow, đủ ${m} tim rồi! ${rw?'Thưởng mưa gạch cho cả nhà nè!':'Cảm ơn cả nhà, thả tiếp đi nào!'}`,1);if(rw)ACTION.rain.fn('Mốc tim')}}
+  {const ms=CFG.lms||500;if(Math.floor(la/ms)>Math.floor(lb/ms)){const m=Math.floor(la/ms)*ms;ftext(`❤️ ${m} TIM!`,'#ff4d6d');confetti(30);banner('❤️',`${m} lượt tim!`);const rw=CFG.lreward&&!over;say(rw?`Ối ${m} tim rồi kìa! Thưởng liền một tràng gạch cho nóng!`:`${m} tim luôn, cả nhà chịu khó ghê! Thả tiếp tui xây tiếp nè`,1);if(rw)ACTION.rain.fn('Mốc tim')}}
   if(!over&&CFG.likeOn!==false)bonusQ=Math.min(800,bonusQ+n*(CFG.likeBlocks||0));
   const t=performance.now();
   if(t-lastLikeFx>120){lastLikeFx=t;for(let k=0;k<Math.min(3,n);k++)parts.push({k:'heart',x:1+Math.random()*(COLS-2),y:cam+1+Math.random()*2,vx:(Math.random()-.5)*1.5,vy:4+Math.random()*3,l:1.8,L:1.8,c:'#ff4d6d',s:.9,g:-.15})}
@@ -1945,160 +1945,210 @@ function aiFacts(){
   if(g.liveId)f.push('Live của kênh @'+g.liveId+'.');
   return f.join(' ');
 }
-function aiSys(){
+function aiSys(needFacts){
   return [
     AI_PERSONA[CFG.aiPersona]||AI_PERSONA.vui,
-    'Bạn đang trực tiếp trả lời bình luận của người xem trong một buổi live stream TikTok.',
-    'QUY TẮC BẮT BUỘC:',
-    '- Trả lời bằng tiếng Việt tự nhiên, đúng trọng tâm câu hỏi.',
-    '- NGẮN: tối đa 25 từ, thường 1 câu. Đây là comment live, không phải bài văn.',
-    '- Gọi tên người xem (nếu có) cho thân mật, nhưng không lặp tên 2 lần.',
-    '- Không dùng markdown, không bọc ngoặc kép, không ghi "AI:" hay "Trả lời:".',
-    '- TUYỆT ĐỐI KHÔNG BỊA số liệu. Nếu không có thông tin về tầng/khối/win trong phần "Bối cảnh thật" thì KHÔNG được nói con số, KHÔNG được nói "sắp chạm mây", "gần xong", "sắp thắng" — chỉ trả lời chung chung hoặc hỏi lại.',
-    '- Không bịa thông tin về giải thưởng hay tiền nếu không được cho biết.',
-    '- Nếu bị chửi: đáp lại bình tĩnh, dí dỏm, không đáp trả tục.',
-    aiFacts()?'- Bối cảnh thật lúc này: '+aiFacts():''
+    'Bạn là NPC trong một buổi live stream TikTok đang chơi game xây tháp. Người xem nhắn bình luận, bạn trả lời như một người bạn đang chơi cùng họ.',
+    '',
+    'CÁCH TRẢ LỜI (quan trọng nhất):',
+    '1. ĐỌC KỸ người ta nói gì rồi mới trả lời. Trả lời ĐÚNG Ý họ hỏi/nói, không lạc đề.',
+    '2. Trả lời như đang NÓI CHUYỆN, không phải đọc báo cáo. Tối đa 20 từ, 1-2 câu.',
+    '3. KHÔNG nhắc số tầng/khối/win trừ khi: (a) người ta hỏi về tiến độ, hoặc (b) nó thật sự liên quan đến câu họ nói. Tuyệt đối không mở đầu câu nào cũng "tháp đang ở tầng...".',
+    '4. Người ta chào thì chào lại. Khen thì cảm ơn. Hỏi thì trả lời. Đùa thì đùa lại. Chửi thì bình tĩnh, dí dỏm. Kể chuyện thì hưởng ứng.',
+    '5. Đọc được cả tiếng Việt không dấu, viết tắt, teencode (vd: "dc k", "k", "uk", "vcl", "sao z").',
+    '',
+    'VỀ CON SỐ:',
+    '- Không bịa. Số liệu thật nằm ở phần "Bối cảnh" bên dưới. Chỉ dùng khi cần.',
+    '- Nếu người ta không hỏi và câu không liên quan → ĐỪNG nói con số nào cả.',
+    '',
+    'TUYỆT ĐỐI TRÁNH:',
+    '- Lặp lại cùng một câu trả lời cho nhiều người.',
+    '- Mở đầu bằng "Chào {tên}" ở MỌI câu (chỉ chào khi người ta chào hoặc là người mới).',
+    '- Nói về số lượng quái (zombie/skeleton) trừ khi người ta nhắc tới.',
+    '- Dùng markdown, ngoặc kép bọc ngoài, hay ghi "AI:" / "Trả lời:".',
+    '- Bịa giải thưởng, tiền, hay hứa hẹn điều không có thật.',
+    AI_SAID.length?'- Bạn ĐÃ nói những câu này, TUYỆT ĐỐI không lặp lại:\n'+AI_SAID.slice(-6).map(x=>'  · '+x).join('\n'):'',
+    needFacts&&aiFacts()?'- Bối cảnh thật lúc này: '+aiFacts():''
   ].filter(Boolean).join('\n');
 }
 function aiUser(t,who){
-  return (who||'Người xem')+' vừa bình luận: "'+String(t).slice(0,300)+'"\nHãy trả lời đúng vai và ngắn gọn.';
+  const raw=String(t).slice(0,300);
+  return [
+    (who||'Người xem')+' vừa bình luận: "'+raw+'"',
+    '',
+    'Hãy đọc hiểu ý họ rồi trả lời tự nhiên như đang nói chuyện. Tối đa 20 từ.',
+    'Gợi ý: '+aiHint(raw)
+  ].join('\n');
 }
-function aiNeedsThinking(t){
-  const x=String(t);
-  if(x.length>90)return true;
-  if(/[?？]/.test(x))return true;
-  return /\b(tai sao|vi sao|tại sao|vì sao|the nao|thế nào|la gi|là gì|bao nhieu|bao nhiêu|o dau|ở đâu|lam sao|làm sao)\b/i.test(x);
+/* đoán nhanh ý người xem để nhắc model trả lời đúng hướng */
+function aiHint(t){
+  const x=String(t).toLowerCase();
+  // hỏi cách chơi phải xét TRƯỚC "hỏi" chung (vì "chơi sao" chứa "sao")
+  if(/chơi sao|choi sao|cách chơi|cach choi|hướng dẫn|huong dan|luật|luat|tap đâu|bấm gì/.test(x))
+    return 'họ HỎI CÁCH CHƠI — giải thích ngắn, dễ hiểu (thả quà/tim để xây tháp)';
+  if(/mấy tầng|may tang|bao nhiêu tầng|bao nhieu tang|tiến độ|tien do|cao chưa|cao chưa|được bao nhiêu/.test(x))
+    return 'họ HỎI TIẾN ĐỘ — trả lời đúng con số thật, ngắn gọn';
+  if(/tên gì|ten gi|bạn là ai|ban la ai|ai vậy|ai day|bao nhiêu tuổi/.test(x))
+    return 'họ HỎI VỀ BẠN — giới thiệu ngắn gọn, thân thiện';
+  if(/cảm ơn|cam on|thank/.test(x))return 'họ CẢM ƠN — đáp lại ấm áp';
+  if(/^(hi|hello|chào|chao|alo|hey|yo|lên sóng|len song)\b/.test(x))return 'họ CHÀO — chào lại thân mật, đừng kể lể';
+  if(/haha|hihi|hehe|vcl|vl|:v|kkk|lol|=\)/.test(x))return 'họ ĐANG CƯỜI/đùa — hưởng ứng vui vẻ, đừng nghiêm túc';
+  if(/mệt|met|buồn ngủ|buon ngu|chán quá|chan qua|nản/.test(x))return 'họ MỆT — quan tâm, khuyên nghỉ, đừng hối thúc';
+  if(/chán|chan|xấu|xau|dở|do|ngu|tệ|te|nhảm|nham|vô dụng/.test(x))return 'họ CHÊ — đáp lại nhẹ nhàng, dí dỏm, không tự ái';
+  // KHEN chỉ khi khen CHƠI GAME, không phải khen cảnh vật
+  if(/(chơi|game|tháp|thap|xây|này)\s*(đẹp|hay|giỏi|đỉnh|xịn|ngầu|chất)|đỉnh vậy|giỏi vậy|hay quá|chất vậy|ngầu vậy/.test(x))
+    return 'họ KHEN — cảm ơn tự nhiên, đừng khoe';
+  if(/\?|hỏi|the nao|thế nào|tại sao|vi sao|vì sao|là gì|la gi/.test(x))
+    return 'họ ĐANG HỎI — trả lời trực tiếp câu hỏi, đừng lan man';
+  return 'trả lời đúng điều họ nói, đừng nhồi số liệu game';
 }
-function aiClean(raw){
-  let s=String(raw||'').replace(/\s+/g,' ').trim();
-  s=s.replace(/^["'“”‘’]+/,'').replace(/["'“”‘’]+$/,'');
-  s=s.replace(/^\s*(AI|Trả lời|Reply|NPC)\s*[:：]\s*/i,'');
-  s=s.replace(/[*_`#]/g,'');
-  if(s.length>200)s=s.slice(0,200).replace(/[,\s]+$/,'')+'…';
-  return s;
+/* ================= CHỐNG LẶP =================
+   AI hay trả lời na ná nhau ("tháp đang tầng X") vì model dùng câu mẫu.
+   Nhớ 12 câu vừa nói, chặn nếu trùng >=70% từ, và tạo biến thể khi cần. */
+const AI_SAID=[];
+function aiRemember(line){
+  const t=String(line||'').trim();
+  if(!t)return;
+  AI_SAID.push(t);
+  while(AI_SAID.length>12)AI_SAID.shift();
 }
-function aiGood(s){
-  if(!s||s.length<2)return false;
-  if(/not sure|i cannot|i can't|as an ai|tôi không thể/i.test(s))return false;
-  return true;
+function aiNorm(x){return String(x||'').toLowerCase().replace(/\s+/g,' ').trim()}
+function aiTooSimilar(line){
+  const a=aiNorm(line);
+  if(!a)return true;
+  return AI_SAID.some(b=>{
+    const c=aiNorm(b);
+    if(!c)return false;
+    if(a===c)return true;
+    const A=a.split(' '),C=new Set(c.split(' '));
+    return A.filter(w=>C.has(w)).length/Math.max(1,A.length)>=0.7;
+  });
 }
-/* --- gọi thẳng API từ trình duyệt --- */
+function aiVariant(line){
+  const l=String(line||'').trim();
+  if(!l)return '';
+  const tails=['nha','nè','đó','hen','nghen','nhé'];
+  const opens=['Hihi, ','Ừ ha, ','Hehe, ','Ơ, '];
+  const V=[
+    ()=>{const t=tails[Math.floor(Math.random()*tails.length)];
+         return l.replace(/(nha|nè|nhé|đó|á|hen|nghen)[.!]*$/i,'').trim()+' '+t+'!';},
+    ()=>opens[Math.floor(Math.random()*opens.length)]+l.charAt(0).toLowerCase()+l.slice(1),
+    ()=>l.replace(/\brồi\b/g,'xong rồi').replace(/\bcảm ơn\b/g,'cám ơn').replace(/\bvậy\b/g,'thế'),
+    ()=>l.replace(/\b(nè|nha|nhé)\b/g,'').replace(/\s{2,}/g,' ').trim()+', nghe chưa',
+    ()=>'Hể, '+l.replace(/^[^a-zA-ZÀ-ỹ]+/,'')
+  ];
+  for(let i=V.length-1;i>0;i--){const k=Math.floor(Math.random()*(i+1));[V[i],V[k]]=[V[k],V[i]]}
+  for(const f of V){try{const x=f();if(x&&x!==l&&!aiTooSimilar(x))return x}catch(e){}}
+  // cuối cùng: gắn thêm ý khác để chắc chắn không trùng
+  return l+' — mà bạn thấy sao?';
+}
+/* -------- gọi thẳng API của hãng (chế độ B) -------- */
+function aiWantsFacts(t){
+  const x=String(t).toLowerCase();
+  return /mấy tầng|may tang|bao nhiêu|bao nhieu|tiến độ|tien do|cao chưa|cao bao nhiêu|được bao nhiêu|đang ở|dang o|tầng nào|tang nao|khối nào|khoi nao|win chưa|bao nhiêu win|ai đang dẫn|ai dang dan|top/.test(x);
+}
 function netGroq(t,who){
   const once=(model)=>{
     const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},8000);
     return fetch(GROQ_API,{method:'POST',
       headers:{'content-type':'application/json',authorization:'Bearer '+CFG.aiGroq},
       body:JSON.stringify({model,temperature:.9,max_completion_tokens:500,top_p:.95,
-        reasoning_effort:'low',            // gpt-oss là reasoning model: hạ suy luận cho nhanh
-        include_reasoning:false,
-        messages:[{role:'system',content:aiSys()},{role:'user',content:aiUser(t,who)}]}),
+        reasoning_effort:'low',include_reasoning:false,
+        messages:[{role:'system',content:aiSys(aiWantsFacts(t))},{role:'user',content:aiUser(t,who)}]}),
       signal:ac.signal
     }).then(r=>{clearTimeout(tm);
-      if(!r.ok)return r.text().then(b=>{const e=new Error('HTTP '+r.status+' — '+String(b).slice(0,140));e.status=r.status;e.body=String(b);throw e});
+      if(!r.ok)return r.text().then(b=>{const e=new Error('HTTP '+r.status+' — '+String(b).slice(0,140));e.status=r.status;throw e});
       return r.json()});
   };
-  return once(AI_MODEL.groq||'openai/gpt-oss-20b').then(j=>{
-    const ch=(j&&j.choices&&j.choices[0])||{};
-    const msg=ch.message||{};
-    const out=aiClean(msg.content||'');
-    if(!out){AI_LAST_ERR.groq='model trả về rỗng (finish: '+(ch.finish_reason||'?')+')';throw new Error(AI_LAST_ERR.groq)}
-    AI_LAST_ERR.groq='';
+  const pick=j=>{
+    const ch=(j&&j.choices&&j.choices[0])||{},out=aiClean(ch.message&&ch.message.content||'');
+    if(!out)throw new Error('model trả về rỗng (finish: '+(ch.finish_reason||'?')+')');
     return out;
-  }).catch(e=>{
-    /* model bị khai tử (404) → tự dò model còn sống rồi thử lại 1 lần */
-    if(e.status===404&&!AI_MODEL.groq){
-      return aiDiscover('groq').then(m=>{
-        if(!m){AI_LAST_ERR.groq=String(e.message||e);throw e}
-        AI_LAST_ERR.groq='';
-        return once(m).then(j=>aiClean(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content));
-      });
-    }
-    if(e.status===404){
-      /* đã đổi model mà vẫn 404 → thử dò lại từ đầu, 1 lần nữa */
-      const bad=AI_MODEL.groq;AI_MODEL.groq='';
-      return aiDiscover('groq').then(m=>{
-        if(!m||m===bad){AI_LAST_ERR.groq=String(e.message||e);throw e}
-        return once(m).then(j=>aiClean(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content));
-      });
-    }
-    const m=String(e&&e.message||e);
-    if(/Failed to fetch|NetworkError|Load failed/i.test(m))AI_LAST_ERR.groq='bị chặn mạng (CORS/offline/adblock) — thử tắt trình chặn quảng cáo';
-    else AI_LAST_ERR.groq=m;
-    throw e;
-  });
+  };
+  return once(AI_MODEL.groq||'openai/gpt-oss-20b').then(j=>{AI_LAST_ERR.groq='';return pick(j)})
+    .catch(e=>{
+      if(e.status===404){
+        const bad=AI_MODEL.groq;AI_MODEL.groq='';
+        return aiDiscover('groq').then(m=>{
+          if(!m||m===bad){AI_LAST_ERR.groq=String(e.message||e);throw e}
+          AI_LAST_ERR.groq='';return once(m).then(pick);
+        });
+      }
+      const m=String(e&&e.message||e);
+      AI_LAST_ERR.groq=/Failed to fetch|NetworkError|Load failed/i.test(m)
+        ?'bị chặn mạng (CORS/offline/adblock) — thử tắt trình chặn quảng cáo':m;
+      throw e;
+    });
 }
 function netGemini(t,who){
   const once=(model)=>{
     const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},9000);
     return fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent?key='+encodeURIComponent(CFG.aiGem),
       {method:'POST',headers:{'content-type':'application/json'},
-       body:JSON.stringify({systemInstruction:{parts:[{text:aiSys()}]},
+       body:JSON.stringify({systemInstruction:{parts:[{text:aiSys(aiWantsFacts(t))}]},
          contents:[{role:'user',parts:[{text:aiUser(t,who)}]}],
-         /* Gemini 3.x là thinking model: phần suy luận ăn hết token → câu bị cụt.
-            Tắt/hạ thinking + nâng trần token để luôn đủ chỗ cho câu trả lời. */
-         generationConfig:{temperature:.95,maxOutputTokens:800,topP:.95,
-           thinkingConfig:{thinkingBudget:0},
-           candidateCount:1}}),
+         generationConfig:{temperature:.95,maxOutputTokens:800,topP:.95,candidateCount:1,
+           thinkingConfig:{thinkingBudget:0}}}),
        signal:ac.signal}
     ).then(r=>{clearTimeout(tm);
       if(!r.ok)return r.text().then(b=>{const e=new Error('HTTP '+r.status+' — '+String(b).slice(0,140));e.status=r.status;throw e});
       return r.json()});
   };
-  const txt=j=>{
+  const pick=j=>{
     const c0=(j&&j.candidates&&j.candidates[0])||{};
-    const p=(c0.content&&c0.content.parts)||[];
-    /* bỏ phần 'thought' (suy luận nội bộ) — chỉ lấy câu trả lời thật */
-    const out=aiClean(p.filter(x=>x&&x.thought!==true).map(x=>x.text||'').join(''));
-    if(!out){
-      const fr=c0.finishReason||'?';
-      AI_LAST_ERR.gemini='model trả về rỗng (finish: '+fr+')'+(fr==='MAX_TOKENS'?' — hết token cho phần suy luận':'');
-      throw new Error(AI_LAST_ERR.gemini);
-    }
+    const out=aiClean(((c0.content&&c0.content.parts)||[]).filter(x=>x&&x.thought!==true).map(x=>x.text||'').join(''));
+    if(!out)throw new Error('model trả về rỗng (finish: '+(c0.finishReason||'?')+')');
     return out;
   };
-  return once(AI_MODEL.gemini||'gemini-3.5-flash').then(j=>{AI_LAST_ERR.gemini='';return txt(j)})
+  return once(AI_MODEL.gemini||'gemini-3.5-flash').then(j=>{AI_LAST_ERR.gemini='';return pick(j)})
     .catch(e=>{
       if(e.status===404){
         const bad=AI_MODEL.gemini;AI_MODEL.gemini='';
         return aiDiscover('gemini').then(m=>{
           if(!m||m===bad){AI_LAST_ERR.gemini=String(e.message||e);throw e}
-          AI_LAST_ERR.gemini='';
-          return once(m).then(txt);
+          AI_LAST_ERR.gemini='';return once(m).then(pick);
         });
       }
       const m=String(e&&e.message||e);
-      if(/Failed to fetch|NetworkError|Load failed/i.test(m))AI_LAST_ERR.gemini='bị chặn mạng (CORS/offline/adblock) — thử tắt trình chặn quảng cáo';
-      else AI_LAST_ERR.gemini=m;
+      AI_LAST_ERR.gemini=/Failed to fetch|NetworkError|Load failed/i.test(m)
+        ?'bị chặn mạng (CORS/offline/adblock) — thử tắt trình chặn quảng cáo':m;
       throw e;
     });
 }
-/* chạy 2 model song song, model ưu tiên có 700ms, sau đó lấy cái nhanh */
+/* chạy song song, model ưu tiên có 700ms rồi lấy cái nhanh */
 function aiRace(jobs){
   return new Promise((resolve,reject)=>{
     if(!jobs.length)return reject(new Error('không có key'));
-    let done=false,errs=0;
-    const timer=setTimeout(()=>{if(!done){done=true;resolve(null)}},8000);
+    let done=false,errs=0,first=null;
+    const timer=setTimeout(()=>{if(!done&&first){done=true;resolve(first)}},700);
     jobs.forEach(([src,p],idx)=>{
       p.then(txt=>{
         if(done)return;
-        if(!aiGood(txt)){if(++errs>=jobs.length){done=true;clearTimeout(timer);reject(new Error('câu trả lời không dùng được'))}return}
-        if(idx===0){done=true;clearTimeout(timer);resolve({text:txt,src})}
-      }).catch(e=>{
-      const m=String(e&&e.message||e);
-      if(/Failed to fetch|NetworkError|Load failed/i.test(m)){
-        const who=src;
-        AI_LAST_ERR[who]=AI_LAST_ERR[who]||'bị chặn mạng (CORS/offline/adblock) — thử tắt trình chặn quảng cáo';
-      }
-      if(++errs>=jobs.length&&!done){done=true;clearTimeout(timer);reject(new Error('tất cả model lỗi'))}
+        if(!aiGood(txt)){if(++errs>=jobs.length&&!done){done=true;clearTimeout(timer);reject(new Error('câu trả lời không dùng được'))}return}
+        if(idx===0){done=true;clearTimeout(timer);resolve({text:txt,src});return}
+        if(!first){first={text:txt,src};if(jobs.length===1){done=true;clearTimeout(timer);resolve(first)}}
+      }).catch(()=>{if(++errs>=jobs.length&&!done){done=true;clearTimeout(timer);reject(new Error('tất cả model lỗi'))}});
     });
-    });
-    // nếu job ưu tiên chậm, nhường cho cái nhanh
-    setTimeout(()=>{
-      if(!done&&jobs[1]){
-        jobs[1][1].then(txt=>{if(!done&&aiGood(txt)){done=true;clearTimeout(timer);resolve({text:txt,src:jobs[1][0]})}}).catch(()=>{});
-      }
-    },700);
+    setTimeout(()=>{if(!done&&first){done=true;clearTimeout(timer);resolve(first)}},9000);
   });
+}
+/* -------- chuẩn hoá câu trả lời -------- */
+function aiClean(raw){
+  let x=String(raw||'').replace(/\s+/g,' ').trim();
+  x=x.replace(/^["'“”‘’]+/,'').replace(/["'“”‘’]+$/,'');
+  x=x.replace(/^\s*(AI|Trả lời|Reply|NPC)\s*[:：]\s*/i,'');
+  x=x.replace(/[*_`#]/g,'');
+  if(x.length>200)x=x.slice(0,200).replace(/[,\s]+$/,'')+'…';
+  return x;
+}
+function aiGood(x){
+  if(!x||x.length<2)return false;
+  if(/not sure|i cannot|i can't|as an ai|tôi không thể/i.test(x))return false;
+  return true;
+}
+function aiNeedsThinking(t){
+  const x=String(t);
+  return x.length>90||/[?？]/.test(x)||/\b(tai sao|vi sao|tại sao|vì sao|the nao|thế nào|la gi|là gì|bao nhieu|bao nhiêu|lam sao|làm sao)\b/i.test(x);
 }
 function aiReplyNet(t,who){
   /* Thứ tự ưu tiên:
@@ -2200,6 +2250,8 @@ function aiReply(t,who){
 
   const show=line=>{
     if(!line)return;
+    if(aiTooSimilar(line)){const alt=aiVariant(line);if(alt)line=alt}   // chống lặp
+    aiRemember(line);
     feed('💬 '+who+': '+String(t).slice(0,44));
     feed('🤖 NPC: '+line);
     ftext('💬 '+line.slice(0,26),'#7cfc00');
