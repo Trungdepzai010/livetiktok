@@ -1950,23 +1950,13 @@ function aiSys(needFacts){
     AI_PERSONA[CFG.aiPersona]||AI_PERSONA.vui,
     'Bạn là NPC trong một buổi live stream TikTok đang chơi game xây tháp. Người xem nhắn bình luận, bạn trả lời như một người bạn đang chơi cùng họ.',
     '',
-    'CÁCH TRẢ LỜI (quan trọng nhất):',
-    '1. ĐỌC KỸ người ta nói gì rồi mới trả lời. Trả lời ĐÚNG Ý họ hỏi/nói, không lạc đề.',
-    '2. Trả lời như đang NÓI CHUYỆN, không phải đọc báo cáo. Tối đa 20 từ, 1-2 câu.',
-    '3. KHÔNG nhắc số tầng/khối/win trừ khi: (a) người ta hỏi về tiến độ, hoặc (b) nó thật sự liên quan đến câu họ nói. Tuyệt đối không mở đầu câu nào cũng "tháp đang ở tầng...".',
-    '4. Người ta chào thì chào lại. Khen thì cảm ơn. Hỏi thì trả lời. Đùa thì đùa lại. Chửi thì bình tĩnh, dí dỏm. Kể chuyện thì hưởng ứng.',
-    '5. Đọc được cả tiếng Việt không dấu, viết tắt, teencode (vd: "dc k", "k", "uk", "vcl", "sao z").',
-    '',
-    'VỀ CON SỐ:',
-    '- Không bịa. Số liệu thật nằm ở phần "Bối cảnh" bên dưới. Chỉ dùng khi cần.',
-    '- Nếu người ta không hỏi và câu không liên quan → ĐỪNG nói con số nào cả.',
-    '',
-    'TUYỆT ĐỐI TRÁNH:',
-    '- Lặp lại cùng một câu trả lời cho nhiều người.',
-    '- Mở đầu bằng "Chào {tên}" ở MỌI câu (chỉ chào khi người ta chào hoặc là người mới).',
-    '- Nói về số lượng quái (zombie/skeleton) trừ khi người ta nhắc tới.',
-    '- Dùng markdown, ngoặc kép bọc ngoài, hay ghi "AI:" / "Trả lời:".',
-    '- Bịa giải thưởng, tiền, hay hứa hẹn điều không có thật.',
+    /* KHÔNG dùng danh sách luật cứng ("KHÔNG được...", "TUYỆT ĐỐI TRÁNH...") nữa.
+       Người dùng phản ánh ràng buộc làm AI trả lời máy móc, lạc ý người xem.
+       Giờ chỉ nêu vai trò + phong cách, để model TỰ đọc hiểu bình luận và đáp
+       đúng điều người đó nói/hỏi. Số liệu thật vẫn có sẵn khi câu hỏi cần tới. */
+    'Cách nói chuyện: đọc kỹ bình luận, hiểu ý người xem muốn gì rồi đáp lại tự nhiên như người thật đang trò chuyện — có thể hỏi lại, đùa, góp ý, kể chuyện, tuỳ mạch câu chuyện. Ngắn gọn (1-2 câu, quanh 20 từ) và mỗi lần một khác.',
+    'Hiểu được tiếng Việt không dấu, viết tắt, teencode (vd: "dc k", "uk", "vcl", "sao z").',
+    'Nếu câu hỏi cần thông tin thật về buổi live (tầng, khối, win, người dẫn đầu…) thì dùng số liệu ở "Bối cảnh" — đúng số, không tự nghĩ ra số khác.',
     AI_SAID.length?'- Bạn ĐÃ nói những câu này, TUYỆT ĐỐI không lặp lại:\n'+AI_SAID.slice(-6).map(x=>'  · '+x).join('\n'):'',
     needFacts&&aiFacts()?'- Bối cảnh thật lúc này: '+aiFacts():''
   ].filter(Boolean).join('\n');
@@ -1976,11 +1966,11 @@ function aiUser(t,who){
   return [
     (who||'Người xem')+' vừa bình luận: "'+raw+'"',
     '',
-    'Hãy đọc hiểu ý họ rồi trả lời tự nhiên như đang nói chuyện. Tối đa 20 từ.',
-    'Gợi ý: '+aiHint(raw)
+    'Trả lời bình luận này.'
   ].join('\n');
 }
-/* đoán nhanh ý người xem để nhắc model trả lời đúng hướng */
+/* Phân loại ý định nhanh — CHỈ dùng cho thống kê/debug, KHÔNG chèn vào prompt
+   (chèn nhãn "Gợi ý: ..." làm model bám khuôn, trả lời lệch ý người xem thật). */
 function aiHint(t){
   const x=String(t).toLowerCase();
   // hỏi cách chơi phải xét TRƯỚC "hỏi" chung (vì "chơi sao" chứa "sao")
@@ -2000,7 +1990,7 @@ function aiHint(t){
     return 'họ KHEN — cảm ơn tự nhiên, đừng khoe';
   if(/\?|hỏi|the nao|thế nào|tại sao|vi sao|vì sao|là gì|la gi/.test(x))
     return 'họ ĐANG HỎI — trả lời trực tiếp câu hỏi, đừng lan man';
-  return 'trả lời đúng điều họ nói, đừng nhồi số liệu game';
+  return 'trò chuyện tự nhiên';
 }
 /* ================= CHỐNG LẶP =================
    AI hay trả lời na ná nhau ("tháp đang tầng X") vì model dùng câu mẫu.
@@ -4387,37 +4377,75 @@ function draw(dt){
   for(let r=r0;r<=r1;r++){const y=V.H-V.gh-(r+1)*bs+V.camPx;if(y>H||y<-bs)continue;
     for(let c=0;c<COLS;c++)if(grid[r*COLS+c]&&!pops.has(r*COLS+c))ctx.fillRect(ox+c*bs+bs*.1,y+bs*.13,bs,bs)}
   ctx.imageSmoothingEnabled=true;
+  /* Toạ độ mép X của lưới chiếu sâu: dùng CHUNG cho mọi ô, tính một lần theo cột.
+     Trước đây mỗi ô tự tính bx0/bx1 từ độ sâu riêng nên hai ô cạnh nhau cho ra
+     toạ độ xa khác nhau → sinh khe hở đen dọc theo mặt trên/mặt bên. */
+  const bxs=new Float64Array(COLS+1);
+  for(let c=0;c<=COLS;c++){
+    const x=ox+c*bs;
+    const dd=Math.max(0,Math.abs(x-vpx)/W);
+    const dz=PD*(.20+dd*1.35);
+    bxs[c]=x+(x-vpx)*(persp(dz)-1);
+  }
+  /* Mặt trên của khối là khối lập phương: lùi đúng ~1 khối (bs), KHÔNG lùi bằng
+     độ sâu vách giếng (PD*.62) — nếu dùng độ sâu vách thì mặt trên bị kéo dài
+     gấp 5 lần cạnh khối, trông như tấm bê tông đè lên tháp. */
+  const kTop=persp(bs*.92);                       // hệ số co của mặt trên
+  const txs=new Float64Array(COLS+1);
+  for(let c=0;c<=COLS;c++)txs[c]=vpx+(ox+c*bs-vpx)*kTop;
   for(let r=r0;r<=r1;r++){
     const y=V.H-V.gh-(r+1)*bs+V.camPx;if(y>H||y<-bs)continue;
     const by0=bky(y),by1=bky(y+bs),cy=y+bs/2;
     for(let c=0;c<COLS;c++){
       const i=r*COLS+c,v=grid[i];if(!v||pops.has(i))continue;
       const x=ox+c*bs,cx=x+bs/2,vr=vrOf(r,c);
-      // độ sâu tỉ lệ với khoảng cách tới tâm (mép ngoài lùi sâu hơn) → khối hộp đúng phối cảnh
-      const dL=Math.max(0,(vpx-(x+bs))/W), dR=Math.max(0,((x)-vpx)/W);
-      const dzL=PD*(.20+dL*1.35), dzR=PD*(.20+dR*1.35);
-      const bx0=x+(x-vpx)*(persp(dzL)-1), bx1=(x+bs)+(x+bs-vpx)*(persp(dzR)-1);
+      const bx0=bxs[c], bx1=bxs[c+1];
       if(cx>vpx&&!solid(r,c-1))face(TL[v][vr],x,y,x,y+bs,bx0,by1,bx0,by0);
       if(cx<vpx&&!solid(r,c+1))face(TR[v][vr],x+bs,y,x+bs,y+bs,bx1,by1,bx1,by0);
-      if(cy>vpy&&!solid(r+1,c)){
-        // MẶT TRÊN: luôn vẽ texture cỏ/mặt khối, không phụ thuộc loại khối phía dưới
+      if(y>vpy&&!solid(r+1,c)){   // chỉ thấy mặt trên khi khối nằm dưới tầm mắt camera
+        /* MẶT TRÊN của khối hộp — hình thang: cạnh gần (x..x+bs, y) và cạnh xa
+           (bx0..bx1, by0). Trước đây chiều cao dải lấy bằng (by0-y), mà khối nằm
+           DƯỚI đường chân trời thì by0 < y → âm → max(1,âm)=1px → mặt trên biến
+           mất, khối chỉ còn mặt trước trông như 2D phẳng. Giờ dựng hình thang
+           thật bằng transform, không phụ thuộc dấu của (by0-y). */
         const topTile=(v===1)?GTOP[vr]:TT[v][vr];   // cỏ → mặt cỏ; đất/đá → mặt khối
-        const tw2=Math.max(1,bx1-bx0), th2=Math.max(1,by0-y), dh=Math.max(1,by0-y);
-        // dải trước: texture phẳng theo bề rộng, cao = độ dày nhìn thấy
+        // 4 điểm của hình thang (gần trái, gần phải, xa phải, xa trái)
+        const ty=vpy+(y-vpy)*kTop;                 // cạnh xa của mặt trên (cùng độ lùi)
+        const ax=x-.4,   ay=y;
+        const bx=x+bs+.4, by=y;
+        const cx=txs[c+1]+.4, cy2=ty;
+        const dx=txs[c]-.4,   dy=ty;
         ctx.save();
-        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+bs,y);ctx.lineTo(bx1,by0);ctx.lineTo(bx0,by0);ctx.closePath();
+        ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.lineTo(cx,cy2);ctx.lineTo(dx,dy);ctx.closePath();
         ctx.clip();
-        // vẽ texture lặp cho kín dải (không méo theo phối cảnh)
-        const n=Math.max(1,Math.round(bs/12));
-        for(let k=0;k<n;k++){
-          const x0=x+(bs/n)*k;
-          ctx.drawImage(topTile,x0,y,bs/n+.6,dh);
+        /* Ép texture vào đúng hình thang bằng ma trận affin:
+           gốc = (ax,ay); trục u → cạnh gần (sang phải); trục v → hướng xa
+           (trung bình hai cạnh bên). Nhờ vậy texture co giãn theo phối cảnh
+           và KHÔNG BAO GIỜ bị 'cao 1px'. */
+        const ux=bx-ax, uy=by-ay;                       // cạnh gần
+        const vx=((dx-ax)+(cx-bx))/2, vy=((dy-ay)+(cy2-by))/2;  // hướng xa (trung bình)
+        const TW=topTile.width||32, TH=topTile.height||32;
+        const ok=Math.abs(ux*vy-uy*vx)>0.35;            // ma trận khả nghịch?
+        if(ok){
+          ctx.transform(ux/TW,uy/TW,vx/TH,vy/TH,ax,ay);
+          // lặp texture cho kín (mặt rộng hơn 1 texture)
+          const reps=Math.max(1,Math.min(4,Math.round(bs/14)));
+          for(let k=0;k<reps;k++)ctx.drawImage(topTile,k*TW,0);
+        }else{
+          // suy biến (mặt gần như thẳng đứng) → tô màu trung bình để vẫn thấy khối có bề mặt
+          let r0=0,g0=0,b0=0,cnt=0;
+          try{
+            const px=topTile.getContext('2d').getImageData(TW>>1,TH>>1,1,1).data;
+            r0=px[0];g0=px[1];b0=px[2];cnt=1;
+          }catch(e){}
+          ctx.fillStyle=cnt?('rgb('+r0+','+g0+','+b0+')'):'rgba(120,90,60,.9)';
+          ctx.fill();
         }
-        // hai mép tối nhẹ để tách khỏi mặt trước
-        ctx.fillStyle='rgba(0,0,0,.10)';ctx.fillRect(bx0,by0-2,tw2,2);
         ctx.restore();
-        ctx.fillStyle='rgba(255,255,255,.34)';ctx.fillRect(x,y,bs,1);
-        void th2;
+        // viền sáng mảnh ở cạnh gần + tối nhẹ ở cạnh xa → đọc ra khối có độ dày
+        ctx.fillStyle='rgba(255,255,255,.26)';ctx.fillRect(x,y,bs,1);
+        ctx.fillStyle='rgba(0,0,0,.14)';
+        ctx.beginPath();ctx.moveTo(dx,dy);ctx.lineTo(cx,cy2);ctx.lineTo(cx,cy2-1.2);ctx.lineTo(dx,dy-1.2);ctx.closePath();ctx.fill();
       }
       if(cy<vpy&&!solid(r-1,c))face(TB[v][vr],x,y+bs,x+bs,y+bs,bx1,by1,bx0,by1);
     }

@@ -54,6 +54,7 @@ function historyText(n = 8) {
 }
 
 // đoán nhanh ý người xem để nhắc model trả lời đúng hướng
+// Chỉ dùng nội bộ cho thống kê; KHÔNG chèn nhãn gợi ý vào prompt nữa.
 function hintOf(t) {
   const x = foldVn(t);
   if (/\?|hoi|sao|the nao|tai sao|vi sao|bao nhieu|may tang|la gi/.test(x)) return 'họ ĐANG HỎI — trả lời trực tiếp, đừng lan man';
@@ -88,20 +89,12 @@ function buildPrompt(comment, who, ctx = {}) {
     persona,
     'Bạn là NPC trong buổi live stream TikTok đang chơi game xây tháp. Người xem nhắn bình luận, bạn trả lời như người bạn đang chơi cùng họ.',
     '',
-    'CÁCH TRẢ LỜI (quan trọng nhất):',
-    '1. ĐỌC KỸ người ta nói gì rồi mới trả lời. Đúng ý họ, không lạc đề.',
-    '2. Nói chuyện tự nhiên như người thật, không đọc báo cáo. Tối đa 20 từ.',
-    '3. KHÔNG nhắc số tầng/khối/win trừ khi họ hỏi về tiến độ hoặc nó thật sự liên quan.',
-    '   Tuyệt đối không mở đầu câu nào cũng "tháp đang ở tầng...".',
-    '4. Chào thì chào lại. Khen thì cảm ơn. Hỏi thì trả lời. Đùa thì đùa lại.',
-    '   Chửi thì bình tĩnh, dí dỏm. Kể chuyện thì hưởng ứng.',
-    '5. Hiểu được tiếng Việt không dấu, teencode ("dc k", "uk", "vcl", "sao z").',
-    '',
-    'VỀ CON SỐ: không bịa. Chỉ dùng số liệu thật khi thật sự cần.',
-    'Nếu câu không liên quan tới tiến độ → ĐỪNG nói con số nào.',
-    '',
-    'TRÁNH: lặp câu cũ; mở đầu bằng "Chào {tên}" ở mọi câu; nói về zombie/skeleton',
-    'trừ khi người ta nhắc; markdown; ngoặc kép bọc ngoài; ghi "AI:" hay "Trả lời:".',
+    // Không dùng danh sách luật cứng nữa — ràng buộc làm AI trả lời khuôn mẫu,
+    // lệch ý người xem. Chỉ nêu vai trò + phong cách, để model tự hiểu bình luận.
+    'Cách nói chuyện: đọc kỹ bình luận, hiểu ý người xem rồi đáp tự nhiên như người thật',
+    'đang trò chuyện — hỏi lại, đùa, góp ý, kể chuyện tuỳ mạch. Ngắn gọn (1-2 câu, quanh 20 từ),',
+    'mỗi lần một khác. Hiểu cả tiếng Việt không dấu và teencode ("dc k", "uk", "vcl", "sao z").',
+    'Câu nào cần thông tin thật của buổi live thì dùng số liệu ở "Bối cảnh" — đúng số, không bịa.',
     facts ? '- Bối cảnh thật lúc này: ' + facts : '',
     historyText() ? '- Hội thoại vừa rồi:\n' + historyText() : ''
   ].filter(Boolean).join('\n');
@@ -109,8 +102,7 @@ function buildPrompt(comment, who, ctx = {}) {
   const user = [
     `${who || 'Người xem'} vừa bình luận: "${String(comment).slice(0, 300)}"`,
     '',
-    'Đọc hiểu ý họ rồi trả lời tự nhiên như đang nói chuyện. Tối đa 20 từ.',
-    'Gợi ý: ' + hintOf(comment)
+    'Trả lời bình luận này.'
   ].join('\n');
   return { sys, user };
 }
