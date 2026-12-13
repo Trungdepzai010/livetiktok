@@ -54,7 +54,7 @@ await pg.evaluate(async()=>{
 const p=prompts[prompts.length-1]||{sys:'',user:''};
 T('C6 prompt có số tầng thật',p.sys.includes('tầng '+ctx.realFloor),{look:((p.sys.match(/tầng [0-9]+\/[0-9]+/)||[])[0])||'(không thấy)'});
 T('C7 prompt có số khối thật',p.sys.includes(String(ctx.realFilled))||/Đã lắp [0-9]+/.test(p.sys),{look:((p.sys.match(/Đã lắp [0-9]+\/[0-9]+/)||[])[0])||'(không thấy)'});
-T('C8 prompt cấm bịa số liệu',/không bịa/i.test(p.sys),{});
+T('C8 prompt cấm bịa số liệu',/không (bịa|tự nghĩ ra số)/i.test(p.sys),{look:(p.sys.match(/không [^.]{0,30}/i)||[])[0]});
 
 // 3b) KHÔNG hỏi tiến độ → KHÔNG được nhồi số liệu (yêu cầu mới của người dùng)
 await pg.evaluate(async()=>{
@@ -63,8 +63,8 @@ await pg.evaluate(async()=>{
 });
 const pn=prompts[prompts.length-1]||{sys:'',user:''};
 T('C8b câu không liên quan KHÔNG ép nhồi số tầng',!/Bối cảnh thật/.test(pn.sys)||!/Đừng|chỉ dùng khi cần/i.test(''),{hasFacts:/Bối cảnh thật/.test(pn.sys)});
-T('C8c prompt cấm mở đầu bằng số tầng',/KHÔNG nhắc số tầng/.test(pn.sys),{});
-T('C8d gợi ý nói rõ đừng nhồi số liệu',/đừng nhồi số liệu|đừng nhồi/.test(pn.user),{u:pn.user.slice(-70)});
+T('C8c không còn ràng buộc cứng về số tầng',!/KHÔNG nhắc số tầng/.test(pn.sys),{});
+T('C8d không chèn nhãn Gợi ý vào prompt người xem',!/Gợi ý:/.test(pn.user),{u:pn.user.slice(-70)});
 T('C9 prompt nhắc tên người xem',/Vy/.test(p.user),{user:p.user.slice(0,80)});
 
 // 4) chế độ ĐUA cũng phải cấp ngữ cảnh riêng

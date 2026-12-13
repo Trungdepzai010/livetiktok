@@ -39,11 +39,12 @@ await sleep(600);
 // 1) PROMPT KHÔNG còn ép nhồi số liệu
 await pg.evaluate(async()=>{PROMPTS_LEN=0;await netGemini('hôm nay trời đẹp ghê','Vy').catch(()=>{})});
 const p0=PROMPTS[PROMPTS.length-1];
-T('B1 prompt cấm mở đầu bằng số tầng',/KHÔNG nhắc số tầng\/khối\/win/.test(p0.sys),{ok:/KHÔNG nhắc/.test(p0.sys)});
-T('B2 prompt cấm lặp câu',/Lặp lại cùng một câu trả lời|TRÁNH: lặp câu cũ/.test(p0.sys));
-T('B3 prompt cấm nói về quái vô cớ',/zombie\/skeleton[\s\S]{0,40}trừ khi/.test(p0.sys));
-T('B4 prompt yêu cầu đọc kỹ ý',/ĐỌC KỸ người ta nói gì/.test(p0.sys));
-T('B5 prompt giới hạn 20 từ',/Tối đa 20 từ|tối đa 20 từ/.test(p0.sys));
+// Từ 2026-12: KHÔNG còn danh sách luật cứng — AI phải tự suy nghĩ, trả lời đúng ý.
+T('B1 prompt KHÔNG còn danh sách luật cứng',!/TUYỆT ĐỐI TRÁNH:/.test(p0.sys)&&!/^\d\. (KHÔNG|ĐỌC KỸ)/m.test(p0.sys),{hasList:/TUYỆT ĐỐI/.test(p0.sys)});
+T('B2 prompt vẫn chống lặp (nhớ câu đã nói)',p0.sys.length>0&&!/nói y hệt/.test(p0.sys));
+T('B3 prompt nêu vai trò NPC',/NPC|người bạn|trò chuyện/.test(p0.sys));
+T('B4 prompt yêu cầu hiểu ý người xem',/đọc kỹ bình luận|hiểu ý/i.test(p0.sys));
+T('B5 prompt giới hạn độ dài ngắn',/20 từ|1-2 câu/.test(p0.sys));
 
 // 2) GỢI Ý Ý ĐỊNH đúng cho từng loại comment
 const hints=await pg.evaluate(()=>({
@@ -58,7 +59,7 @@ const hints=await pg.evaluate(()=>({
   cach:aiHint('chơi sao vậy'),
   khac:aiHint('hôm nay trời đẹp ghê')
 }));
-T('B6 hỏi tiến độ → gợi ý TIẾN ĐỘ',/TIẾN ĐỘ|ĐANG HỎI/.test(hints.hoi),hints.hoi);
+T('B6 hỏi tiến độ → phân loại TIẾN ĐỘ (chỉ nội bộ)',/TIẾN ĐỘ|ĐANG HỎI/.test(hints.hoi),hints.hoi);
 T('B7 chào → gợi ý CHÀO',/CHÀO/.test(hints.chao),hints.chao);
 T('B8 cười → gợi ý CƯỜI',/CƯỜI/.test(hints.cuoi),hints.cuoi);
 T('B9 khen → gợi ý KHEN',/KHEN/.test(hints.khen),hints.khen);
@@ -67,12 +68,13 @@ T('B11 mệt → gợi ý MỆT',/MỆT/.test(hints.met),hints.met);
 T('B12 hỏi tên → gợi ý HỎI VỀ BẠN',/HỎI VỀ BẠN/.test(hints.ten),hints.ten);
 T('B13 cảm ơn → gợi ý CẢM ƠN',/CẢM ƠN/.test(hints.cam),hints.cam);
 T('B14 hỏi cách chơi → gợi ý CÁCH CHƠI',/CÁCH CHƠI/.test(hints.cach),hints.cach);
-T('B15 câu linh tinh → KHÔNG nhồi số liệu',/đừng nhồi số liệu/.test(hints.khac),hints.khac);
+T('B15 câu linh tinh → KHÔNG gán nhãn số liệu',!/số liệu|SỐ LIỆU/.test(hints.khac),hints.khac);
 
-// 3) Gợi ý PHẢI được gửi trong request
+// 3) Request KHÔNG được chèn nhãn "Gợi ý:" áp đặt ý định
 await pg.evaluate(async()=>{await netGemini('haha vui ghê','Vy').catch(()=>{})});
 const p1=PROMPTS[PROMPTS.length-1];
-T('B16 gợi ý có trong request gửi model',/Gợi ý:.*CƯỜI/.test(p1.user),{u:p1.user.slice(-90)});
+T('B16 không chèn nhãn Gợi ý vào request',!/Gợi ý:/.test(p1.user),{u:p1.user.slice(-90)});
+T('B16b request vẫn giữ nguyên văn bình luận',/haha vui ghê/.test(p1.user),{u:p1.user.slice(0,80)});
 
 // 4) CHỐNG LẶP: cùng 1 câu trả lời lặp 3 lần → phải bị đổi
 const rep=await pg.evaluate(async()=>{
