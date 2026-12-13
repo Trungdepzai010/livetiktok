@@ -99,13 +99,17 @@ async function callGroq(key, sys, user, timeoutMs = 4000) {
       body: JSON.stringify({
         model: 'openai/gpt-oss-20b',
         messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
-        temperature: 0.9, max_tokens: 120, top_p: 0.95
+        temperature: 0.9, max_completion_tokens: 500, top_p: 0.95,
+        reasoning_effort: 'low', include_reasoning: false
       }),
       signal: ac.signal
     });
     if (!r.ok) throw new Error('groq ' + r.status + ' ' + (await r.text()).slice(0, 120));
     const j = await r.json();
-    return j?.choices?.[0]?.message?.content || '';
+    const ch = j?.choices?.[0] || {};
+    const out = String(ch.message?.content || '').trim();
+    if (!out) throw new Error('groq rỗng (finish: ' + (ch.finish_reason || '?') + ')');
+    return out;
   } finally { clearTimeout(t) }
 }
 
@@ -120,13 +124,19 @@ async function callGemini(key, sys, user, timeoutMs = 6000) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: sys }] },
         contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: { temperature: 0.95, maxOutputTokens: 200, topP: 0.95 }
+        generationConfig: {
+          temperature: 0.95, maxOutputTokens: 800, topP: 0.95, candidateCount: 1,
+          thinkingConfig: { thinkingBudget: 0 }   // tắt suy luận: tránh câu bị cụt
+        }
       }),
       signal: ac.signal
     });
     if (!r.ok) throw new Error('gemini ' + r.status + ' ' + (await r.text()).slice(0, 120));
     const j = await r.json();
-    return j?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+    const c0 = j?.candidates?.[0] || {};
+    const out = (c0.content?.parts || []).filter(p => p && p.thought !== true).map(p => p.text || '').join('').trim();
+    if (!out) throw new Error('gemini rỗng (finish: ' + (c0.finishReason || '?') + ')');
+    return out;
   } finally { clearTimeout(t) }
 }
 
