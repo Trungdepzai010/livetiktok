@@ -1,15 +1,16 @@
 // ============================================================
 //  BỘ NÃO AI: trả lời comment của người xem, tự suy nghĩ
 //  - HAI model chạy SONG SONG, lấy câu trả lời nào tốt nhất:
-//      · Groq  (llama-3.1-8b-instant)  → nhanh ~0.15s, dùng cho chat ngắn
-//      · Gemini (gemini-2.0-flash)     → khôn hơn, ~0.5s, dùng cho câu hỏi/dài
+//      · Groq  (openai/gpt-oss-20b)      → nhanh, dùng cho chat ngắn
+//      · Gemini (gemini-3.5-flash)       → khôn hơn, dùng cho câu hỏi/dài
+//   Model do hãng đổi liên tục → tự dò danh sách model còn sống khi gặp 404.
 //  - Nếu chỉ có 1 key thì dùng key đó. Không có key nào → trả lời offline.
 //  - Có bộ nhớ ngắn: nhớ 12 lượt trước để không lặp & giữ mạch trò chuyện.
 //  - Có "tính cách" do chủ live chọn (vui vẻ / hài / nghiêm túc...).
 // ============================================================
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent';
 
 // tính cách → mô tả cho model
 const PERSONA = {
@@ -96,7 +97,7 @@ async function callGroq(key, sys, user, timeoutMs = 4000) {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
       body: JSON.stringify({
-        model: 'llama-3.1-8b-instant',
+        model: 'openai/gpt-oss-20b',
         messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
         temperature: 0.9, max_tokens: 120, top_p: 0.95
       }),
@@ -261,5 +262,5 @@ export function aiReset() { HISTORY.length = 0 }
 export const aiMeta = () => ({
   personas: PERSONA_KEYS,
   history: HISTORY.length,
-  models: { fast: 'llama-3.1-8b-instant (Groq)', smart: 'gemini-2.0-flash' }
+  models: { fast: 'openai/gpt-oss-20b (Groq)', smart: 'gemini-3.5-flash' }
 });
