@@ -1688,7 +1688,7 @@ function reply(t,who){
     say(replyVars(r.rs[Math.floor(Math.random()*r.rs.length)],who),1);
     return;
   }
-  if(CFG.readc&&now-lastRead>10000&&String(t).length<=80&&!/https?:|www\.|\d{9,}/i.test(t)){
+  if(CFG.readc&&(now-lastRead>10000||(!vBusy&&!VQ.length&&now-lastRead>2500))&&String(t).length<=80&&!/https?:|www\.|\d{9,}/i.test(t)){
     lastRead=now;feed(`💬 ${who}: ${String(t).slice(0,40)}`);say(`${tenOf(who)} nói: ${t}`,0);
   }
 }
@@ -2331,18 +2331,43 @@ function aiEnqueue(run){
     AI_Q.push({run,done});aiPump();
   });
 }
+/* Hàng chờ bình luận: trước đây gặp nhịp nghỉ (9s/người, 2.6s chung) là BỎ LUÔN nên nhiều lúc rảnh mà không đọc gì.
+   Giờ: bình luận chưa kịp đáp (đang bận đọc quà / đang nghỉ nhịp) được giữ lại, hễ giọng đọc RẢNH là đáp bình luận mới nhất.
+   Mỗi người chỉ giữ 1 bình luận (mới nhất), tối đa 6 cái, quá 25 giây thì bỏ. */
+const AI_POOL=[];
+function aiPoolAdd(t,who,uid){
+  const i=AI_POOL.findIndex(x=>x.uid===uid);if(i>=0)AI_POOL.splice(i,1);
+  AI_POOL.push({t:t,who:who,uid:uid,at:Date.now()});
+  while(AI_POOL.length>6)AI_POOL.shift();
+}
+/* đang bận đọc quà / còn quà trong hàng đợi / hàng đợi đã có từ 2 câu → để quà đi trước */
+function aiVoiceBusy(){return (cur&&cur.k==='gift')||VQ.some(x=>x.k==='gift')||VQ.length>=2}
+function aiPoolPump(){
+  if(!AI_POOL.length)return;
+  const now=Date.now();
+  for(let i=AI_POOL.length-1;i>=0;i--)if(now-AI_POOL[i].at>25000)AI_POOL.splice(i,1);
+  if(!AI_POOL.length||!CFG.voice||CFG.aiReply===false)return;
+  if(vBusy||VQ.length||AI_BUSY||AI_Q.length)return;          // chỉ đáp khi giọng đang rảnh
+  if(now-AI.last<AI_CD_GLOBAL)return;
+  for(let i=AI_POOL.length-1;i>=0;i--){                       // ưu tiên bình luận mới nhất
+    const c=AI_POOL[i];
+    if(AI.cd[c.uid]&&now-AI.cd[c.uid]<AI_CD_USER)continue;
+    AI_POOL.splice(i,1);aiReply(c.t,c.who);return;
+  }
+}
+setInterval(()=>{try{aiPoolPump()}catch(e){}},400);
 function aiReply(t,who){
   if(!CFG.voice||CFG.aiReply===false)return false;
   const now=Date.now();
   const uid=norm(who)||who;
-  if(AI.cd[uid]&&now-AI.cd[uid]<AI_CD_USER)return false;    // 1 người: 9s
-  if(now-AI.last<AI_CD_GLOBAL)return false;                 // chung: 2.6s
   const ft=' '+fold(t)+' ';
   const kind=aiIntent(ft);
   // không khớp ý định nào VẪN cho AI trả lời (AI thật hiểu mọi câu),
   // trừ khi quá ngắn / chỉ có emoji
   const bare=ft.replace(/[\s\p{P}\p{S}\p{Emoji_Presentation}]/gu,'');
   if(!kind&&bare.length<2)return false;
+  // chưa tới nhịp (1 người: 9s, chung: 2.6s) hoặc đang bận đọc quà → giữ lại, rảnh sẽ đáp (không bỏ nữa)
+  if((AI.cd[uid]&&now-AI.cd[uid]<AI_CD_USER)||now-AI.last<AI_CD_GLOBAL||aiVoiceBusy()){aiPoolAdd(t,who,uid);return true}
   AI.cd[uid]=now;AI.last=now;
   if(Object.keys(AI.cd).length>400)Object.keys(AI.cd).forEach(k=>delete AI.cd[k]);
 
@@ -2600,13 +2625,15 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&AC&&AC.st
 const VQ=[];let vBusy=false,lastSpeak=Date.now(),liveOn=false,lastJoin=0,tipI=-1;const vLast=new Map();
 const MAXAGE={0:3000,1:6000,2:9000};
 let cur=null;
+/* Thứ hạng đọc: (3) cảm ơn quà + thông báo game  >  (2) trả lời bình luận của AI  >  (1) follow/share…  >  (0) đọc bình luận thường */
+const vRank=x=>x.p>=2?((x.k&&x.k.indexOf('ai-')===0)?2:3):x.p;
 function speak(txt,p=1,force,o){
   if(!txt||!window.speechSynthesis||(!CFG.voice&&!force))return;
   if(p===0&&(vBusy||VQ.length))return;
   o=o||{};
   const it={t:txt,p,at:Date.now(),s:o.s||'',k:o.k||'',who:o.who||''};
   VQ.push(it);prefetch(it);
-  while(VQ.length>3){const mn=Math.min(...VQ.map(x=>x.p));VQ.splice(VQ.findIndex(x=>x.p===mn),1)}
+  while(VQ.length>3){const mn=Math.min(...VQ.map(vRank));VQ.splice(VQ.findIndex(x=>vRank(x)===mn),1)}   // đầy thì bỏ câu thứ hạng thấp nhất (cũ nhất)
   if(vBusy&&cur&&p>cur.p&&Date.now()-cur.start>800)stopCur();
   vNext();
 }
@@ -2647,7 +2674,7 @@ function vNext(){
   const now=Date.now();
   for(let i=VQ.length-1;i>=0;i--)if(now-VQ[i].at>MAXAGE[VQ[i].p])VQ.splice(i,1);
   if(!VQ.length)return;
-  VQ.sort((a,b)=>b.p-a.p||a.at-b.at);
+  VQ.sort((a,b)=>vRank(b)-vRank(a)||a.at-b.at);
   let it=VQ.shift();
   if(it.k==='gift'){
     const g=VQ.filter(x=>x.k==='gift');
@@ -2658,7 +2685,7 @@ function vNext(){
     }
   }else if(VQ.length&&it.s)it={...it,t:it.s};
   const txt=it.t;vBusy=true;let done=false;
-  cur={p:it.p,start:now};
+  cur={p:it.p,start:now,k:it.k};
   const fin=()=>{if(done)return;done=true;clearTimeout(to);vBusy=false;cur=null;lastSpeak=Date.now();vNext()};
   cur.fin=fin;
   const to=setTimeout(fin,Math.min(20000,5000+txt.length*110));
