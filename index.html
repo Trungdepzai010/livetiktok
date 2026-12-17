@@ -1905,14 +1905,14 @@ function aiMode(){
   return 'server';                     // không có key → mới nhờ server
 }
 const GROQ_API='https://api.groq.com/openai/v1/chat/completions';
-const GEM_API='https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent';
+const GEM_API='https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent';
 /* ---- TỰ DÒ MODEL ----
    Các hãng khai tử model liên tục (Groq bỏ llama-3.1-8b-instant 16/08/2026,
    Gemini bỏ gemini-2.0-flash 01/06/2026...). Nếu gặp lỗi "model không tồn tại",
    ta tự dò danh sách model còn sống và chọn cái phù hợp → game không chết. */
 const AI_MODEL={groq:'',gemini:''};
 const GROQ_PREF=['openai/gpt-oss-20b','openai/gpt-oss-120b','qwen/qwen3.8-27b','qwen/qwen3.6-27b','llama-3.3-70b-versatile','llama-3.1-8b-instant'];
-const GEM_PREF=['gemini-3.5-flash-lite','gemini-3.5-flash','gemini-3.1-flash-lite','gemini-3.6-flash','gemini-2.5-flash-lite'];
+const GEM_PREF=['gemini-3.6-flash','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-2.5-flash-lite'];
 function aiPickModel(list,pref,avoidRe){
   const names=list.map(x=>String((x&&(x.id||x.name||x.model))||x).replace(/^models\//,''));
   for(const p of pref)if(names.includes(p))return p;
@@ -2120,7 +2120,7 @@ function aiDead(e){
 }
 const aiNetErr=e=>{
   const m=String(e&&e.message||e);
-  return /Failed to fetch|NetworkError|Load failed/i.test(m)?'bị chặn mạng (CORS/offline/adblock) — thử tắt trình chặn quảng cáo':m;
+  return /abort/i.test(m)?'quá thời gian chờ (AI trả lời chậm hoặc mạng yếu)':/Failed to fetch|NetworkError|Load failed/i.test(m)?'bị chặn mạng (CORS/offline/adblock) — thử tắt trình chặn quảng cáo':m;
 };
 function netGroq(t,who){
   const P=aiBuild(t,who);
@@ -2156,13 +2156,17 @@ function netGroq(t,who){
     });
   return attempt(AI_MODEL.groq||'openai/gpt-oss-20b',true,false);
 }
-let AI_GEM_THINK=true;   // tắt được nếu model từ chối thinkingConfig
+/* Gemini 3.5 mặc định suy nghĩ mức "medium" → trả lời chậm 5-10s. Ép xuống mức thấp nhất để nhanh:
+   minimal → low (Gemini 3.x) → thinkingBudget:0 (đời 2.5) → không gửi (model từ chối hết) */
+const AI_TH=[{thinkingLevel:'minimal'},{thinkingLevel:'low'},{thinkingBudget:0},null];   // thử lần lượt từ nhanh nhất; model từ chối (400) thì xuống bậc kế
+let AI_GEM_TMODE=0;
+const aiThinkCfg=()=>AI_TH[AI_GEM_TMODE];
 function netGemini(t,who){
   const P=aiBuild(t,who);
   const once=(model,think)=>{
     const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},9000);
     const gc={temperature:.85,maxOutputTokens:600,topP:.95,candidateCount:1};
-    if(think)gc.thinkingConfig={thinkingBudget:0};   // tắt suy luận dài: tránh câu bị cụt
+    const tc=aiThinkCfg();if(tc)gc.thinkingConfig=tc;   // giảm suy luận: nhanh hơn, tránh câu bị cụt
     return fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent?key='+encodeURIComponent(CFG.aiGem),
       {method:'POST',headers:{'content-type':'application/json'},
        body:JSON.stringify({systemInstruction:{parts:[{text:P.sys}]},
@@ -2179,9 +2183,9 @@ function netGemini(t,who){
     if(!out)throw new Error('model trả về rỗng (finish: '+(c0.finishReason||'?')+')');
     return out;
   };
-  const attempt=(model,disc)=>once(model,AI_GEM_THINK).then(j=>{AI_LAST_ERR.gemini='';return pick(j)})
+  const attempt=(model,disc)=>once(model,0).then(j=>{AI_LAST_ERR.gemini='';return pick(j)})
     .catch(e=>{
-      if(e.status===400&&AI_GEM_THINK&&/thinking/i.test(e.body||'')){AI_GEM_THINK=false;return attempt(model,disc)}
+      if(e.status===400&&AI_GEM_TMODE<AI_TH.length-1&&/thinking/i.test(e.body||'')){AI_GEM_TMODE++;return attempt(model,disc)}
       if(!disc&&aiDead(e)){
         const bad=model;AI_MODEL.gemini='';
         return aiDiscover('gemini').then(m=>{
@@ -2192,7 +2196,7 @@ function netGemini(t,who){
       AI_LAST_ERR.gemini=aiNetErr(e);
       throw e;
     });
-  return attempt(AI_MODEL.gemini||'gemini-3.5-flash',false);
+  return attempt(AI_MODEL.gemini||'gemini-3.6-flash',false);
 }
 /* chạy song song: model ưu tiên (đầu danh sách) có 700ms để về trước model phụ.
    - ưu tiên về trước và không lặp câu cũ → dùng luôn
@@ -2531,7 +2535,7 @@ function dirDiscover(k){
   }).catch(()=>'');
 }
 function dirCall(k,user){
-  const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},6000);
+  const ac=new AbortController(),tm=setTimeout(()=>{try{ac.abort()}catch(e){}},10000);
   const fin=p=>p.then(r=>{clearTimeout(tm);return r},e=>{clearTimeout(tm);throw e});
   const bad=r=>r.text().then(b=>{const e=new Error('HTTP '+r.status+' — '+String(b).slice(0,120));e.status=r.status;e.body=String(b);throw e});
   if(k.side==='groq'){
@@ -2552,17 +2556,17 @@ function dirCall(k,user){
   }
   const once=(model,think)=>{
     const gc={temperature:.4,maxOutputTokens:350,responseMimeType:'application/json'};
-    if(think)gc.thinkingConfig={thinkingBudget:0};
+    const tc=aiThinkCfg();if(tc)gc.thinkingConfig=tc;
     return fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent?key='+encodeURIComponent(k.key),
       {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:DIR_SYS}]},contents:[{role:'user',parts:[{text:user}]}],generationConfig:gc}),signal:ac.signal})
       .then(r=>r.ok?r.json():bad(r)).then(j=>{const c=(j&&j.candidates&&j.candidates[0])||{};return ((c.content&&c.content.parts)||[]).filter(x=>x&&x.thought!==true).map(x=>x.text||'').join('')});
   };
-  const attempt=(model,disc)=>once(model,AI_GEM_THINK).catch(e=>{
-    if(e.status===400&&AI_GEM_THINK&&/thinking/i.test(e.body||'')){AI_GEM_THINK=false;return attempt(model,disc)}
+  const attempt=(model,disc)=>once(model,0).catch(e=>{
+    if(e.status===400&&AI_GEM_TMODE<AI_TH.length-1&&/thinking/i.test(e.body||'')){AI_GEM_TMODE++;return attempt(model,disc)}
     if(!disc&&aiDead(e)){const b=model;DIR_MODEL.gemini='';return dirDiscover(k).then(m=>{if(!m||m===b)throw e;DIR_MODEL.gemini=m;return attempt(m,true)})}
     throw e;
   });
-  return fin(attempt(DIR_MODEL.gemini||'gemini-3.5-flash',false));
+  return fin(attempt(DIR_MODEL.gemini||'gemini-3.6-flash',false));
 }
 /* Gọi AI luân phiên giữa các key riêng: key đến lượt hỏi trước; sau 1.5s chưa trả lời thì hỏi thêm key kế tiếp, ai xong trước dùng cái đó.
    Key lỗi thì chuyển ngay sang key kế (không đợi); 429 → key đó nghỉ 60s, lỗi khác nghỉ 15s. Bình thường chỉ tốn 1 lượt gọi. */

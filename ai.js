@@ -2,7 +2,7 @@
 //  BỘ NÃO AI (bản 2): trả lời comment của người xem, hiểu đúng ý
 //  - HAI model chạy SONG SONG, lấy câu trả lời tốt nhất:
 //      · Groq   (openai/gpt-oss-20b) → nhanh, dùng cho chat ngắn
-//      · Gemini (gemini-3.5-flash)   → khôn hơn, dùng cho câu hỏi/dài
+//      · Gemini (gemini-3.6-flash)   → khôn hơn, dùng cho câu hỏi/dài
 //    Model bị hãng khai tử (404 / decommissioned) → tự dò model còn sống.
 //  - Nếu chỉ có 1 key thì dùng key đó. Không có key nào → trả lời offline.
 //  - Cách "hiểu ý": model viết 1 dòng "HIỂU:" (người xem muốn gì) rồi mới
@@ -18,10 +18,13 @@ const GROQ_MODELS_URL = 'https://api.groq.com/openai/v1/models';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 // model đang dùng (tự đổi khi model cũ chết)
-const MODEL = { groq: 'openai/gpt-oss-20b', gemini: 'gemini-3.5-flash' };
+const MODEL = { groq: 'openai/gpt-oss-20b', gemini: 'gemini-3.6-flash' };
 const GROQ_PREF = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'qwen/qwen3.6-27b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
-const GEM_PREF = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash-lite'];
-let GEM_THINK_CFG = true;   // tắt được nếu model từ chối thinkingConfig
+const GEM_PREF = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'];
+// Gemini 3.x mặc định suy nghĩ mức "medium" → chậm. Thử lần lượt từ nhanh nhất; model từ chối (400) thì xuống bậc kế.
+const GEM_TH = [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, { thinkingBudget: 0 }, null];
+let GEM_TMODE = 0;
+const thinkCfg = () => GEM_TH[GEM_TMODE];
 
 // tính cách → mô tả cho model
 const PERSONA = {
@@ -293,7 +296,7 @@ async function callGroq(key, P, ms) {
 
 // ---------- gọi Gemini ----------
 async function callGemini(key, P, ms) {
-  const run = (model, think) => http(`${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`, {
+  const run = model => http(`${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
@@ -301,20 +304,20 @@ async function callGemini(key, P, ms) {
       contents: P.turns.map(t => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.text }] })),
       generationConfig: {
         temperature: 0.85, maxOutputTokens: 600, topP: 0.95, candidateCount: 1,
-        ...(think ? { thinkingConfig: { thinkingBudget: 0 } } : {})   // tắt suy luận dài: tránh câu bị cụt, đỡ chậm
+        ...(thinkCfg() ? { thinkingConfig: thinkCfg() } : {})   // giảm suy luận: nhanh hơn, tránh câu bị cụt
       }
     })
   }, ms, 'gemini');
   let model = MODEL.gemini, rediscovered = false;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < GEM_TH.length + 2; i++) {   // đủ chỗ hạ hết các bậc thinking + 1 lần dò model
     try {
-      const j = await run(model, GEM_THINK_CFG);
+      const j = await run(model);
       const c0 = j?.candidates?.[0] || {};
       const out = (c0.content?.parts || []).filter(p => p && p.thought !== true).map(p => p.text || '').join('').trim();
       if (!out) throw new Error('gemini rỗng (finish: ' + (c0.finishReason || j?.promptFeedback?.blockReason || '?') + ')');
       return out;
     } catch (e) {
-      if (e.status === 400 && GEM_THINK_CFG && /thinking/i.test(e.body || '')) { GEM_THINK_CFG = false; continue; }
+      if (e.status === 400 && GEM_TMODE < GEM_TH.length - 1 && /thinking/i.test(e.body || '')) { GEM_TMODE++; continue; }
       if (!rediscovered && isDeadModel(e)) {
         rediscovered = true;
         const m = await discover('gemini', key, model);
